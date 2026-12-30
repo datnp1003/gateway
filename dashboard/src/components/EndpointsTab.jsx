@@ -11,24 +11,8 @@ import { Select as SelectInput } from "./ui/Select"
 import { Plus, Pencil, Trash2, AlertTriangle, ShieldOff, ShieldCheck, Gauge, Ban, Copy } from "lucide-react"
 import { getAuthHeader } from "../lib/auth"
 import { useFetchWithRefetch } from "../hooks/useFetch"
-
-// ── Shared: full endpoint payload builder (avoid clearing unset fields on PUT) ─
-function buildFullPayload(ep, overrides) {
-  return {
-    groupId:            ep.groupId,
-    name:               ep.name,
-    pathPattern:        ep.pathPattern,
-    destination:        ep.destination,
-    removePrefix:       ep.removePrefix ?? null,
-
-    isEnabled:          ep.isEnabled ?? true,
-    rateLimitPerMinute: ep.rateLimitPerMinute ?? null,
-    blockedIpRanges:    ep.blockedIpRanges ?? null,
-    allowedIpRanges:    ep.allowedIpRanges ?? null,
-    ...overrides,
-  }
-}
-
+import { buildFullPayload } from "../lib/endpointPayload"
+import ApiAccessButton from "./endpoint-access/ApiAccessButton"
 
 // ── Endpoint Modal (basic route config only) ─────────────────────────────────
 function EndpointModal({ initial, groups, onClose, onSaved }) {
@@ -712,7 +696,10 @@ export default function EndpointsTab() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="font-medium font-mono text-sm">{ep.name}</TableCell>
+                    <TableCell className="font-medium font-mono text-sm">
+                      <div className="mb-2">{ep.name}</div>
+                      <ApiAccessButton endpoint={ep} groupPath={groupMeta(ep.groupId)?.path} onChanged={refresh} />
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-blue-400">
                       <div>{ep.pathPattern}</div>
                       {groupMeta(ep.groupId) && (() => {
