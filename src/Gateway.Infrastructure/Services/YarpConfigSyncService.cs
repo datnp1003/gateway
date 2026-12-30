@@ -83,8 +83,10 @@ public class YarpConfigSyncService : IYarpConfigSyncService
                     }
                 }).ToList();
 
-            _configProvider.Update(routes, clusters);
+            // Snapshot first: a new route must find its policy, and a newly locked
+            // API must not stay open while the routes are being swapped.
             _policySnapshot.Update(endpoints);
+            _configProvider.Update(routes, clusters);
 
             _logger.LogInformation("YARP sync: {RouteCount} routes, {ClusterCount} clusters", routes.Count, clusters.Count);
             foreach (var e in endpoints)

@@ -14,4 +14,8 @@ public interface IProxyConfigRepository
     Task<ProxyEndpoint> UpdateEndpointAsync(ProxyEndpoint endpoint, CancellationToken ct = default);
     Task DeleteEndpointAsync(Guid id, CancellationToken ct = default);
     Task<List<ProxyEndpoint>> GetAllEnabledEndpointsAsync(CancellationToken ct = default);
+    Task<ProxyEndpoint?> GetEndpointByIdAsync(Guid id, CancellationToken ct = default);
+    Task<EndpointApiRule> CreateApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default);
+    Task<EndpointApiRule> UpdateApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default);
+    Task DeleteApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default);
 }

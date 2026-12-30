@@ -12,10 +12,10 @@ public class ProxyConfigRepository : IProxyConfigRepository
     public ProxyConfigRepository(GatewayDbContext db) => _db = db;
 
     public async Task<List<ProxyGroup>> GetAllGroupsAsync(CancellationToken ct = default) =>
-        await _db.Groups.Include(g => g.Endpoints).ToListAsync(ct);
+        await GroupsWithEndpoints().ToListAsync(ct);
 
     public async Task<ProxyGroup?> GetGroupByIdAsync(Guid id, CancellationToken ct = default) =>
-        await _db.Groups.Include(g => g.Endpoints).FirstOrDefaultAsync(g => g.Id == id, ct);
+        await GroupsWithEndpoints().FirstOrDefaultAsync(g => g.Id == id, ct);
 
     public async Task<ProxyGroup> CreateGroupAsync(ProxyGroup group, CancellationToken ct = default)
     {
@@ -51,7 +51,7 @@ public class ProxyConfigRepository : IProxyConfigRepository
     }
 
     public async Task<List<ProxyEndpoint>> GetEndpointsByGroupAsync(Guid groupId, CancellationToken ct = default) =>
-        await _db.Endpoints.Where(e => e.GroupId == groupId).ToListAsync(ct);
+        await EndpointsWithRules().Where(e => e.GroupId == groupId).ToListAsync(ct);
 
     public async Task<ProxyEndpoint> CreateEndpointAsync(ProxyEndpoint endpoint, CancellationToken ct = default)
     {
@@ -76,6 +76,8 @@ public class ProxyConfigRepository : IProxyConfigRepository
         existing.RateLimitPerMinute = endpoint.RateLimitPerMinute;
         existing.BlockedIpRanges = endpoint.BlockedIpRanges;
         existing.AllowedIpRanges = endpoint.AllowedIpRanges;
+        existing.RestrictToApiRules = endpoint.RestrictToApiRules;
+        existing.StrippedRequestHeaders = endpoint.StrippedRequestHeaders;
         existing.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         return existing;
@@ -89,9 +91,46 @@ public class ProxyConfigRepository : IProxyConfigRepository
         await _db.SaveChangesAsync(ct);
     }
 
+    // No tracking: this feeds the live proxy snapshot, so a context that loaded an
+    // endpoint earlier must not hand back its stale copy and re-open a locked API.
     public async Task<List<ProxyEndpoint>> GetAllEnabledEndpointsAsync(CancellationToken ct = default) =>
         await _db.Endpoints
+            .AsNoTracking()
             .Include(e => e.Group)
+            .Include(e => e.ApiRules)
             .Where(e => e.IsEnabled && e.Group.IsEnabled)
             .ToListAsync(ct);
+
+    public async Task<ProxyEndpoint?> GetEndpointByIdAsync(Guid id, CancellationToken ct = default) =>
+        await EndpointsWithRules().FirstOrDefaultAsync(e => e.Id == id, ct);
+
+    public async Task<EndpointApiRule> CreateApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default)
+    {
+        rule.Id = Guid.NewGuid();
+        rule.CreatedAt = DateTime.UtcNow;
+        rule.UpdatedAt = DateTime.UtcNow;
+        _db.ApiRules.Add(rule);
+        await _db.SaveChangesAsync(ct);
+        return rule;
+    }
+
+    // The rule must be one this context loaded, so only changed columns are written.
+    public async Task<EndpointApiRule> UpdateApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default)
+    {
+        rule.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return rule;
+    }
+
+    public async Task DeleteApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default)
+    {
+        _db.ApiRules.Remove(rule);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private IQueryable<ProxyGroup> GroupsWithEndpoints() =>
+        _db.Groups.Include(g => g.Endpoints).ThenInclude(e => e.ApiRules.OrderBy(r => r.Path).ThenBy(r => r.Method));
+
+    private IQueryable<ProxyEndpoint> EndpointsWithRules() =>
+        _db.Endpoints.Include(e => e.ApiRules.OrderBy(r => r.Path).ThenBy(r => r.Method));
 }

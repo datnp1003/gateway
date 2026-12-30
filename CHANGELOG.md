@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Per-API lock** — `RestrictToApiRules` on an endpoint forwards only its enabled `EndpointApiRules` (method + exact path); other requests get `404`, or `405` with `Allow`. Off by default.
+- **Request header removal** — `StrippedRequestHeaders` on an endpoint drops the listed headers, including `X-Forwarded-*`, before forwarding.
+- **API rule endpoints** under `/api/management/endpoints/{id}/api-rules`; endpoint responses now include `restrictToApiRules`, `strippedRequestHeaders` and `apiRules`.
+- **Additive migration `AddEndpointApiRules`** — older images ignore the lock and the header list, so block affected APIs in front of the Gateway before rolling back.
 - **Admin authentication** — Google OAuth identity provider for dashboard operators only; proxy routes remain auth pass-through. Login flow: FE GET `/api/auth/challenge` → browser redirect to Google → `/api/auth/google/callback` mints a 60-second one-time code → FE POST `/api/auth/exchange` consumes code and receives a Gateway-issued admin JWT.
 - **`AdminTokenService`** — HMAC-SHA256 JWT signed with `Authentication:Jwt:Secret`; configurable TTL via `Authentication:Jwt:AccessTokenMinutes` (default 60 min).
 - **`LoginCodeStore`** — in-memory single-use codes bridging the OAuth redirect and token exchange so the JWT never appears in a URL.
@@ -27,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dashboard updates** — login page, auth state banner, session-expiry handling, and friendly OAuth/access-denied errors.
 
 ### Changed
+- The live policy snapshot is loaded without change tracking and published before YARP routes are swapped; management writes complete and sync even if the caller disconnects.
 - `appsettings.json` added to `.gitignore`; `appsettings.Development.json` remains tracked as the minimal dev config template.
 - JWT configuration key path changed from `Jwt:*` to `Authentication:Jwt:*` (issuer, audience, secret, TTL); Docker Compose now injects the matching JWT, Google OAuth, and admin allowlist environment variables without baked-in secrets.
 - Management API (`/api/management/**`) now requires an admin JWT in the `Authorization` Bearer header; previously documented as public.

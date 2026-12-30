@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using Gateway.Infrastructure.Data;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Npgsql;
 
 namespace Gateway.Endpoints;
 
@@ -229,13 +231,13 @@ public static partial class ManagementEndpoints
             ProxyGroup created;
             try
             {
-                created = await repo.CreateGroupAsync(group, ct);
+                created = await repo.CreateGroupAsync(group, CancellationToken.None);
             }
             catch (DbUpdateException)
             {
                 return Results.Conflict(new { error = "A group with the same name or path already exists." });
             }
-            await sync.SyncFromDatabaseAsync(ct);
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
             return Results.Created($"/api/management/groups/{created.Id}", created);
         });
 
@@ -258,13 +260,13 @@ public static partial class ManagementEndpoints
             ProxyGroup updated;
             try
             {
-                updated = await repo.UpdateGroupAsync(existing, ct);
+                updated = await repo.UpdateGroupAsync(existing, CancellationToken.None);
             }
             catch (DbUpdateException)
             {
                 return Results.Conflict(new { error = "A group with the same name or path already exists." });
             }
-            await sync.SyncFromDatabaseAsync(ct);
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
             return Results.Ok(updated);
         });
 
@@ -272,13 +274,13 @@ public static partial class ManagementEndpoints
         {
             try
             {
-                await repo.DeleteGroupAsync(id, ct);
+                await repo.DeleteGroupAsync(id, CancellationToken.None);
             }
             catch (KeyNotFoundException)
             {
                 return Results.NotFound();
             }
-            await sync.SyncFromDatabaseAsync(ct);
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
             return Results.NoContent();
         });
 
@@ -299,6 +301,8 @@ public static partial class ManagementEndpoints
             if (ValidateEndpointFields(req.Name, req.PathPattern, req.Destination,
                     req.RemovePrefix, req.RateLimitPerMinute, isCreate: true) is { } error)
                 return Results.BadRequest(new { error });
+            if (ValidateStrippedHeaders(req.StrippedRequestHeaders) is { } headerError)
+                return Results.BadRequest(new { error = headerError });
             if (await repo.GetGroupByIdAsync(req.GroupId, ct) is null)
                 return Results.BadRequest(new { error = $"Group {req.GroupId} does not exist." });
             // No DB unique index on endpoints (seeding can legitimately produce
@@ -318,9 +322,11 @@ public static partial class ManagementEndpoints
                 RateLimitPerMinute = req.RateLimitPerMinute,
                 BlockedIpRanges = req.BlockedIpRanges,
                 AllowedIpRanges = req.AllowedIpRanges,
+                RestrictToApiRules = req.RestrictToApiRules ?? false,
+                StrippedRequestHeaders = string.IsNullOrWhiteSpace(req.StrippedRequestHeaders) ? null : req.StrippedRequestHeaders,
             };
-            var created = await repo.CreateEndpointAsync(endpoint, ct);
-            await sync.SyncFromDatabaseAsync(ct);
+            var created = await repo.CreateEndpointAsync(endpoint, CancellationToken.None);
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
             return Results.Created($"/api/management/endpoints/{created.Id}", created);
         });
 
@@ -329,6 +335,8 @@ public static partial class ManagementEndpoints
             if (ValidateEndpointFields(req.Name, req.PathPattern, req.Destination,
                     req.RemovePrefix, req.RateLimitPerMinute, isCreate: false) is { } error)
                 return Results.BadRequest(new { error });
+            if (ValidateStrippedHeaders(req.StrippedRequestHeaders) is { } headerError)
+                return Results.BadRequest(new { error = headerError });
 
             var existing = await repo.GetEndpointsByGroupAsync(Guid.Empty, ct);
             var ep = existing.FirstOrDefault(e => e.Id == id);
@@ -359,8 +367,11 @@ public static partial class ManagementEndpoints
                 ep.BlockedIpRanges = string.IsNullOrWhiteSpace(req.BlockedIpRanges) ? null : req.BlockedIpRanges;
             if (req.AllowedIpRanges != null)
                 ep.AllowedIpRanges = string.IsNullOrWhiteSpace(req.AllowedIpRanges) ? null : req.AllowedIpRanges;
-            var updated = await repo.UpdateEndpointAsync(ep, ct);
-            await sync.SyncFromDatabaseAsync(ct);
+            if (req.RestrictToApiRules.HasValue) ep.RestrictToApiRules = req.RestrictToApiRules.Value;
+            if (req.StrippedRequestHeaders != null)
+                ep.StrippedRequestHeaders = string.IsNullOrWhiteSpace(req.StrippedRequestHeaders) ? null : req.StrippedRequestHeaders;
+            var updated = await repo.UpdateEndpointAsync(ep, CancellationToken.None);
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
             return Results.Ok(updated);
         });
 
@@ -368,13 +379,68 @@ public static partial class ManagementEndpoints
         {
             try
             {
-                await repo.DeleteEndpointAsync(id, ct);
+                await repo.DeleteEndpointAsync(id, CancellationToken.None);
             }
             catch (KeyNotFoundException)
             {
                 return Results.NotFound();
             }
-            await sync.SyncFromDatabaseAsync(ct);
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
+            return Results.NoContent();
+        });
+
+        // ─── API rules of an endpoint ───
+        // Writes ignore request cancellation: once saved, a lock must reach the proxy.
+        var apiRules = endpoints.MapGroup("/{id:guid}/api-rules");
+
+        apiRules.MapGet("/", async (Guid id, IProxyConfigRepository repo, CancellationToken ct) =>
+            await repo.GetEndpointByIdAsync(id, ct) is { } ep ? Results.Ok(ep.ApiRules) : Results.NotFound());
+
+        apiRules.MapPost("/", async (Guid id, ApiRuleRequest req, IProxyConfigRepository repo, IYarpConfigSyncService sync, CancellationToken ct) =>
+        {
+            var method = req.Method?.ToUpperInvariant();
+            if (ValidateApiRule(method, req.Path, isCreate: true) is { } error)
+                return Results.BadRequest(new { error });
+            var ep = await repo.GetEndpointByIdAsync(id, ct);
+            if (ep is null) return Results.NotFound();
+            if (ep.ApiRules.Any(r => r.Method == method && r.Path == req.Path))
+                return DuplicateApiRule();
+
+            var rule = new EndpointApiRule { EndpointId = id, Method = method!, Path = req.Path!, IsEnabled = req.IsEnabled ?? true };
+            try { await repo.CreateApiRuleAsync(rule, CancellationToken.None); }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return DuplicateApiRule(); }
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
+            return Results.Created($"/api/management/endpoints/{id}/api-rules/{rule.Id}", rule);
+        });
+
+        apiRules.MapPut("/{ruleId:guid}", async (Guid id, Guid ruleId, ApiRuleRequest req, IProxyConfigRepository repo, IYarpConfigSyncService sync, CancellationToken ct) =>
+        {
+            var method = req.Method?.ToUpperInvariant();
+            if (ValidateApiRule(method, req.Path, isCreate: false) is { } error)
+                return Results.BadRequest(new { error });
+            var ep = await repo.GetEndpointByIdAsync(id, ct);
+            var rule = ep?.ApiRules.FirstOrDefault(r => r.Id == ruleId);
+            if (rule is null) return Results.NotFound();
+            if (ep!.ApiRules.Any(r => r.Id != ruleId && r.Method == (method ?? rule.Method) && r.Path == (req.Path ?? rule.Path)))
+                return DuplicateApiRule();
+
+            if (method != null) rule.Method = method;
+            if (req.Path != null) rule.Path = req.Path;
+            if (req.IsEnabled.HasValue) rule.IsEnabled = req.IsEnabled.Value;
+            try { await repo.UpdateApiRuleAsync(rule, CancellationToken.None); }
+            catch (DbUpdateConcurrencyException) { return Results.NotFound(); }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return DuplicateApiRule(); }
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
+            return Results.Ok(rule);
+        });
+
+        apiRules.MapDelete("/{ruleId:guid}", async (Guid id, Guid ruleId, IProxyConfigRepository repo, IYarpConfigSyncService sync, CancellationToken ct) =>
+        {
+            var rule = (await repo.GetEndpointByIdAsync(id, ct))?.ApiRules.FirstOrDefault(r => r.Id == ruleId);
+            if (rule is null) return Results.NotFound();
+            try { await repo.DeleteApiRuleAsync(rule, CancellationToken.None); }
+            catch (DbUpdateConcurrencyException) { return Results.NotFound(); }
+            await sync.SyncFromDatabaseAsync(CancellationToken.None);
             return Results.NoContent();
         });
 
@@ -431,9 +497,58 @@ public static partial class ManagementEndpoints
             return $"rateLimitPerMinute must be between {minRateLimit} and 1000000.";
         return null;
     }
+
+    private static readonly string[] ApiMethods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+
+    // \z, not $: $ would also accept a trailing newline.
+    [GeneratedRegex(@"^/[A-Za-z0-9._~!$&'()+,;=:@/-]*\z")]
+    private static partial Regex ApiPathPattern();
+
+    [GeneratedRegex(@"^[A-Za-z0-9!#$%&'*+.^_`|~-]+\z")]
+    private static partial Regex HeaderNamePattern();
+
+    // Removing these would break the forwarded request itself.
+    private static readonly string[] ProtectedHeaders =
+        ["Host", "Content-Length", "Transfer-Encoding", "Connection", "Upgrade", "Content-Type"];
+
+    private static string? ValidateApiRule(string? method, string? path, bool isCreate)
+    {
+        if (isCreate && method is null)
+            return "method is required.";
+        if (method is not null && !ApiMethods.Contains(method))
+            return $"method must be one of {string.Join(", ", ApiMethods)}.";
+        if (isCreate && path is null)
+            return "path is required.";
+        if (path is not null &&
+            (path.Length > 500 || !ApiPathPattern().IsMatch(path) || path.Contains("//") ||
+             path.Split('/').Any(segment => segment is "." or "..")))
+            return "path must start with '/', be at most 500 characters, use only A-Z a-z 0-9 . _ ~ ! $ & ' ( ) + , ; = : @ / -, and contain no '//', '.' or '..' segments.";
+        return null;
+    }
+
+    private static string? ValidateStrippedHeaders(string? raw)
+    {
+        if (raw is null) return null;
+        if (raw.Length > 4000) return "strippedRequestHeaders must be at most 4000 characters.";
+        foreach (var name in EndpointPolicySnapshot.ParseHeaderNames(raw))
+        {
+            if (!HeaderNamePattern().IsMatch(name))
+                return $"'{name}' is not a valid header name.";
+            if (ProtectedHeaders.Contains(name, StringComparer.OrdinalIgnoreCase))
+                return $"The {name} header cannot be removed.";
+        }
+        return null;
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    private static IResult DuplicateApiRule() =>
+        Results.Conflict(new { error = "A rule with the same method and path already exists on this endpoint." });
 }
 
 // ─── DTOs for CRUD ───
+public record ApiRuleRequest(string? Method, string? Path, bool? IsEnabled);
 public record CreateGroupRequest(
     string Name, string Path, string? Description,
     string? BlockedIpRanges = null,
@@ -447,13 +562,17 @@ public record CreateEndpointRequest(
     string? RemovePrefix,
     int? RateLimitPerMinute = null,
     string? BlockedIpRanges = null,
-    string? AllowedIpRanges = null);
+    string? AllowedIpRanges = null,
+    bool? RestrictToApiRules = null,
+    string? StrippedRequestHeaders = null);
 public record UpdateEndpointRequest(
     string? Name, string? PathPattern, string? Destination,
     string? RemovePrefix, bool? IsEnabled,
     int? RateLimitPerMinute = null,
     string? BlockedIpRanges = null,
-    string? AllowedIpRanges = null);
+    string? AllowedIpRanges = null,
+    bool? RestrictToApiRules = null,
+    string? StrippedRequestHeaders = null);
 
 public record OperationsFilter(DateTime From, DateTime To, Guid? GroupId, Guid? EndpointId, string? Outcome, bool FailureOnly, string? Search, int? Status);
 public record CursorState(OperationsFilter Filter, DateTime LastOccurredAt, Guid LastId);

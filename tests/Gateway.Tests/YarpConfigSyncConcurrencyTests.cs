@@ -112,5 +112,9 @@ public class YarpConfigSyncConcurrencyTests
         public Task<ProxyEndpoint> CreateEndpointAsync(ProxyEndpoint endpoint, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ProxyEndpoint> UpdateEndpointAsync(ProxyEndpoint endpoint, CancellationToken ct = default) => throw new NotSupportedException();
         public Task DeleteEndpointAsync(Guid id, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<ProxyEndpoint?> GetEndpointByIdAsync(Guid id, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<EndpointApiRule> CreateApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<EndpointApiRule> UpdateApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task DeleteApiRuleAsync(EndpointApiRule rule, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

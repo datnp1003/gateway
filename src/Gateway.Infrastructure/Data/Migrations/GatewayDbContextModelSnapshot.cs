@@ -22,6 +22,44 @@ namespace Gateway.Infrastructure.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Gateway.Domain.Entities.EndpointApiRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EndpointId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndpointId", "Method", "Path")
+                        .IsUnique();
+
+                    b.ToTable("EndpointApiRules");
+                });
+
             modelBuilder.Entity("Gateway.Domain.Entities.ProxyRequestEvent", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
@@ -89,6 +127,13 @@ namespace Gateway.Infrastructure.Data.Migrations
                     b.Property<bool>("RequiresAuth")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("RestrictToApiRules")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("StrippedRequestHeaders")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -144,6 +189,15 @@ namespace Gateway.Infrastructure.Data.Migrations
                     b.ToTable("Groups");
                 });
 
+            modelBuilder.Entity("Gateway.Domain.Entities.EndpointApiRule", b =>
+                {
+                    b.HasOne("Gateway.Domain.Entities.ProxyEndpoint", null)
+                        .WithMany("ApiRules")
+                        .HasForeignKey("EndpointId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Gateway.Domain.Entities.ProxyEndpoint", b =>
                 {
                     b.HasOne("Gateway.Domain.Entities.ProxyGroup", "Group")
@@ -153,6 +207,11 @@ namespace Gateway.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Gateway.Domain.Entities.ProxyEndpoint", b =>
+                {
+                    b.Navigation("ApiRules");
                 });
 
             modelBuilder.Entity("Gateway.Domain.Entities.ProxyGroup", b =>

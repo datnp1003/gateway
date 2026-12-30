@@ -13,6 +13,7 @@ using Gateway.Infrastructure.Repositories;
 using Gateway.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Yarp.ReverseProxy.Configuration;
+using Yarp.ReverseProxy.Transforms;
 
 try
 {
@@ -61,7 +62,25 @@ try
     builder.Services.AddReverseProxy()
         .LoadFromMemory(
             yarpConfig.GetConfig().Routes,
-            yarpConfig.GetConfig().Clusters);
+            yarpConfig.GetConfig().Clusters)
+        .AddTransforms(transforms =>
+        {
+            // Added here (instead of YARP's implicit default, which runs last) so that
+            // header removal below also covers the X-Forwarded-* headers.
+            transforms.AddXForwarded();
+
+            if (transforms.Route.Metadata?.TryGetValue("gateway.endpoint_id", out var id) != true ||
+                !Guid.TryParse(id, out var endpointId))
+                return;
+
+            var snapshot = transforms.Services.GetRequiredService<EndpointPolicySnapshot>();
+            transforms.AddRequestTransform(request =>
+            {
+                foreach (var header in snapshot.Find(endpointId)?.StrippedHeaders ?? [])
+                    RequestTransform.TakeHeader(request, header);
+                return ValueTask.CompletedTask;
+            });
+        });
 
     // ─── Repository + Config Sync ───
     builder.Services.AddScoped<IProxyConfigRepository, ProxyConfigRepository>();
@@ -223,6 +242,8 @@ try
     app.UseMiddleware<Gateway.Middleware.ProxyAttemptCaptureMiddleware>();
     app.UseMiddleware<Gateway.Middleware.RequestLoggingMiddleware>();
     app.UseMiddleware<Gateway.Middleware.EndpointAccessPolicyMiddleware>();
+    // After the IP and rate-limit policy, so blocked callers learn nothing about which APIs exist.
+    app.UseMiddleware<Gateway.Middleware.EndpointApiRulesMiddleware>();
 
     // Only endpoint metadata opts into Gateway-managed CORS. Proxy routes keep
     // downstream CORS behavior and forward preflight requests unchanged.

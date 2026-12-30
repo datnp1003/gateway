@@ -15,6 +15,11 @@ public class ProxyEndpoint
     public int? RateLimitPerMinute { get; set; }
     public string? BlockedIpRanges { get; set; }
     public string? AllowedIpRanges { get; set; }
+    /// <summary>false = every API under the endpoint is open; true = only ApiRules.</summary>
+    public bool RestrictToApiRules { get; set; }
+    /// <summary>Comma/newline separated header names removed before forwarding.</summary>
+    public string? StrippedRequestHeaders { get; set; }
+    public List<EndpointApiRule> ApiRules { get; set; } = new();
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public ProxyGroup Group { get; set; } = null!;

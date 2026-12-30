@@ -8,6 +8,7 @@ public class GatewayDbContext : DbContext
     public DbSet<ProxyGroup> Groups => Set<ProxyGroup>();
     public DbSet<ProxyEndpoint> Endpoints => Set<ProxyEndpoint>();
     public DbSet<ProxyRequestEvent> ProxyRequestEvents => Set<ProxyRequestEvent>();
+    public DbSet<EndpointApiRule> ApiRules => Set<EndpointApiRule>();
 
     public GatewayDbContext(DbContextOptions<GatewayDbContext> options) : base(options) { }
 
@@ -31,6 +32,22 @@ public class GatewayDbContext : DbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.BlockedIpRanges).HasMaxLength(4000);
             e.Property(x => x.AllowedIpRanges).HasMaxLength(4000);
+            e.Property(x => x.StrippedRequestHeaders).HasMaxLength(4000);
+            e.HasMany(x => x.ApiRules)
+             .WithOne()
+             .HasForeignKey(r => r.EndpointId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<EndpointApiRule>(e =>
+        {
+            e.ToTable("EndpointApiRules");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Method).HasMaxLength(16);
+            e.Property(x => x.Path).HasMaxLength(500);
+            // Sentinel true: an explicit false must be written, not replaced by the database default.
+            e.Property(x => x.IsEnabled).HasDefaultValue(true).HasSentinel(true);
+            e.HasIndex(x => new { x.EndpointId, x.Method, x.Path }).IsUnique();
         });
 
         builder.Entity<ProxyRequestEvent>(e =>

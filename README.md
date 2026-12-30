@@ -8,6 +8,7 @@ ASP.NET Core 10 API gateway built on YARP, PostgreSQL and a React 19 management 
 - Passes proxy authentication headers through to downstream services.
 - Protects `/api/management/**` with Google OAuth, an email allowlist and a Gateway-issued admin JWT.
 - Enforces group/endpoint IP policies, enable switches and endpoint rate limits.
+- Optionally locks an endpoint down to a list of APIs (method + exact path) and removes chosen request headers before forwarding.
 - Persists proxy attempts for the operations dashboard and retains them for 30 days.
 - Serves the built dashboard and public `/health` endpoint from the same process.
 
@@ -123,9 +124,27 @@ npm run build --prefix dashboard
 | `GET` | `/api/management/groups` | admin JWT | Groups with endpoints |
 | `POST/PUT/DELETE` | `/api/management/groups[/<id>]` | admin JWT | Group mutations |
 | `GET/POST/PUT/DELETE` | `/api/management/endpoints[/<id>]` | admin JWT | Endpoint reads and mutations |
+| `GET/POST` | `/api/management/endpoints/<id>/api-rules` | admin JWT | List or add the endpoint's API rules |
+| `PUT/DELETE` | `/api/management/endpoints/<id>/api-rules/<ruleId>` | admin JWT | Change, switch on/off or remove one API rule |
 | `POST` | `/api/management/sync` | admin JWT | Force DB-to-YARP synchronization |
 
 Proxy routes are generated from configured group and endpoint paths. Downstream services remain responsible for authenticating proxied requests.
+
+## Locking APIs and removing headers
+
+Each endpoint has two optional settings, set through `POST`/`PUT /api/management/endpoints`:
+
+- `restrictToApiRules` (default `false`: every path the endpoint routes is forwarded). When `true`, only the endpoint's enabled API rules are forwarded; an empty list forwards nothing.
+- `strippedRequestHeaders`: header names (comma or newline separated, any case) removed before forwarding, in both modes, including `Authorization` and `X-Forwarded-*`. `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade` and `Content-Type` cannot be listed. On `PUT`, omitted means unchanged and `""` clears the list.
+
+A rule is `{ "method": "POST", "path": "/v1/messages", "isEnabled": true }`, where `path` is what follows the group path: for group `ai` it matches `/ai/v1/messages`.
+
+- The match is literal and case-sensitive, with no wildcards or parameters and no normalization. Different casing, extra or trailing slashes, `.`/`..` segments, percent-encoding, backslashes and absolute-form requests are all refused. The query string is not matched and is forwarded as received.
+- A path with no enabled rule answers `404`; an enabled path called with another method answers `405` with `Allow`; a disabled rule answers `404`.
+- `HEAD` and `OPTIONS` do not follow `GET`/`POST` and need their own rules. **Browser callers that use CORS need an `OPTIONS` rule**, otherwise the preflight is refused.
+- A group whose path is just `/` cannot be locked this way: its rules match nothing.
+
+Changes apply from the next request. The lock is per endpoint: paths that another open endpoint also routes (for example a more specific pattern) stay open there.
 
 ## Project layout
 
@@ -144,6 +163,8 @@ docker-compose.yml            Gateway + PostgreSQL local stack
 
 - Terminate TLS at a reverse proxy and forward the original scheme/host.
 - Back up PostgreSQL before deploying migrations.
+- Upgrading to per-API locking only adds two `Endpoints` columns and the `EndpointApiRules` table; existing endpoints stay fully open.
+- **Rolling back to an older image re-opens everything:** the older image ignores the API lock and the header removal list. Block the affected APIs in a layer in front of the Gateway before rolling back.
 - Mount `/app/logs` if file logs must survive container replacement.
 - Never bake OAuth, JWT or database credentials into the image.
 - Verify `/health`, dashboard login, one real proxy route and authenticated operations endpoints after deployment.
