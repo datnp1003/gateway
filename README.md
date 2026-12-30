@@ -135,11 +135,11 @@ Proxy routes are generated from configured group and endpoint paths. Downstream 
 Each endpoint has two optional settings, set through `POST`/`PUT /api/management/endpoints`:
 
 - `restrictToApiRules` (default `false`: every path the endpoint routes is forwarded). When `true`, only the endpoint's enabled API rules are forwarded; an empty list forwards nothing.
-- `strippedRequestHeaders`: header names (comma or newline separated, any case) removed before forwarding, in both modes, including `Authorization` and `X-Forwarded-*`. `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade` and `Content-Type` cannot be listed. On `PUT`, omitted means unchanged and `""` clears the list.
+- `strippedRequestHeaders`: header names (comma or newline separated, any case) removed before forwarding, in both modes, including `Authorization` and `X-Forwarded-*`. `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade` and `Content-Type` cannot be listed, nor can `traceparent`, `tracestate` and `baggage`: the gateway sends these trace headers itself. `Correlation-Context` is never forwarded under that name; its values reach the backend in `baggage`. On `PUT`, omitted means unchanged and `""` clears the list.
 
 A rule is `{ "method": "POST", "path": "/v1/messages", "isEnabled": true }`, where `path` is what follows the group path: for group `ai` it matches `/ai/v1/messages`.
 
-- The match is literal and case-sensitive, with no wildcards or parameters and no normalization. Different casing, extra or trailing slashes, `.`/`..` segments, percent-encoding, backslashes and absolute-form requests are all refused. The query string is not matched and is forwarded as received.
+- The match is literal and case-sensitive, with no wildcards or parameters and no normalization. Different casing, extra or trailing slashes, `.`/`..` segments, percent-encoding, backslashes and absolute-form requests are all refused. The query string is not matched; it is forwarded but may be re-encoded (for example `%2e` becomes `.`, a lone `%` becomes `%25`, and `{}|^` are percent-encoded).
 - A path with no enabled rule answers `404`; an enabled path called with another method answers `405` with `Allow`; a disabled rule answers `404`.
 - `HEAD` and `OPTIONS` do not follow `GET`/`POST` and need their own rules. **Browser callers that use CORS need an `OPTIONS` rule**, otherwise the preflight is refused.
 - A group whose path is just `/` cannot be locked this way: its rules match nothing.

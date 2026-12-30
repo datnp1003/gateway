@@ -347,6 +347,24 @@ public class EndpointApiRulesTests : IClassFixture<WebApplicationFactory<Program
         AssertLoopback(_received.Last().Headers["X-Forwarded-For"]);
     }
 
+    [Fact]
+    public async Task RemovableTraceHeaders_NeverReachBackend()
+    {
+        var endpoint = await CreateEndpointAsync("9r", CatchAll);
+        string[] headers = ["Request-Id: |abc123.1.", "Correlation-Context: user=alice"];
+
+        Assert.Equal(200, await RawAsync("GET", "/9r/v1/models", headers));
+        Assert.Equal("|abc123.1.", Assert.Single(_received.Last().Headers["Request-Id"]));
+
+        await PutOkAsync($"/api/management/endpoints/{endpoint.Id}", new { strippedRequestHeaders = "REQUEST-ID,Correlation-Context" });
+        Assert.Equal(200, await RawAsync("GET", "/9r/v1/models", headers));
+        var received = _received.Last().Headers;
+        Assert.False(received.ContainsKey("Request-Id"));
+        Assert.False(received.ContainsKey("Correlation-Context"));
+        // .NET carries Correlation-Context values on as baggage, which cannot be removed.
+        Assert.Contains("alice", Assert.Single(received["baggage"]));
+    }
+
     // ─── 8. Endpoints the prefix-based policy does not see ───
 
     [Theory]
@@ -489,7 +507,13 @@ public class EndpointApiRulesTests : IClassFixture<WebApplicationFactory<Program
     [InlineData("Content-Type")]
     [InlineData("bad header")]
     [InlineData("a:b")]
-    public async Task StrippedHeaderList_RejectsProtectedAndMalformedNames(string name)
+    [InlineData("traceparent", "trace header")]
+    [InlineData("TraceParent", "trace header")]
+    [InlineData("tracestate", "trace header")]
+    [InlineData("TRACESTATE", "trace header")]
+    [InlineData("baggage", "trace header")]
+    [InlineData("Baggage", "trace header")]
+    public async Task StrippedHeaderList_RejectsProtectedAndMalformedNames(string name, string? reason = null)
     {
         var endpoint = await CreateEndpointAsync("9r", CatchAll);
 
@@ -498,6 +522,7 @@ public class EndpointApiRulesTests : IClassFixture<WebApplicationFactory<Program
         // The message names the offending header.
         var error = (await update.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!;
         Assert.Contains(name, error, StringComparison.OrdinalIgnoreCase);
+        if (reason is not null) Assert.Contains(reason, error);
 
         var create = await _client.PostAsJsonAsync("/api/management/endpoints", new
         {

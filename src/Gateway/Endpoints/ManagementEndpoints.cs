@@ -511,6 +511,9 @@ public static partial class ManagementEndpoints
     private static readonly string[] ProtectedHeaders =
         ["Host", "Content-Length", "Transfer-Encoding", "Connection", "Upgrade", "Content-Type"];
 
+    // .NET writes these onto the forwarded request after the transforms, so removing them has no effect.
+    private static readonly string[] TraceHeaders = ["traceparent", "tracestate", "baggage"];
+
     private static string? ValidateApiRule(string? method, string? path, bool isCreate)
     {
         if (isCreate && method is null)
@@ -536,6 +539,8 @@ public static partial class ManagementEndpoints
                 return $"'{name}' is not a valid header name.";
             if (ProtectedHeaders.Contains(name, StringComparer.OrdinalIgnoreCase))
                 return $"The {name} header cannot be removed.";
+            if (TraceHeaders.Contains(name, StringComparer.OrdinalIgnoreCase))
+                return $"The {name} header cannot be removed: the gateway sends this trace header itself.";
         }
         return null;
     }
