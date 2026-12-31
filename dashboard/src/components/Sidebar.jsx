@@ -1,12 +1,13 @@
 import { AlignLeft, Folder, LayoutDashboard, Server, Split } from "lucide-react"
 import { cn } from "../lib/utils"
+import { t } from "../lib/i18n.js"
 
 // Tab key → icon, sidebar label, short label for the bottom menu on small screens.
 const items = {
-  Overview: [LayoutDashboard, "Tổng quan"],
+  Overview: [LayoutDashboard, t("Overview", "Tổng quan")],
   Groups: [Folder, "Groups"],
   "API Routes": [Server, "Endpoints"],
-  Routes: [Split, "Routes đang chạy", "Routes"],
+  Routes: [Split, t("Live routes", "Routes đang chạy"), "Routes"],
   Logs: [AlignLeft, "Logs"],
 }
 
@@ -18,11 +19,11 @@ export function BrandMark({ className }) {
 export default function Sidebar({ active, onSelect }) {
   return (
     <aside className="fixed z-20 border-border bg-card max-lg:inset-x-0 max-lg:bottom-0 max-lg:border-t max-lg:pb-[env(safe-area-inset-bottom)] lg:inset-y-0 lg:left-0 lg:w-62 lg:border-r">
-      <a href="#main-content" className="skip-link">Đến nội dung chính</a>
+      <a href="#main-content" className="skip-link">{t("Skip to main content", "Đến nội dung chính")}</a>
       <div className="flex h-16 items-center gap-3 border-b px-6 max-lg:hidden">
         <BrandMark /><span className="text-heading font-semibold">Gateway</span>
       </div>
-      <nav aria-label="Menu chính" className="flex max-lg:gap-1 max-lg:p-1 lg:flex-col lg:gap-1 lg:p-3">
+      <nav aria-label={t("Main menu", "Menu chính")} className="flex max-lg:gap-1 max-lg:p-1 lg:flex-col lg:gap-1 lg:p-3">
         {Object.entries(items).map(([key, [Icon, label, short]]) => (
           <button key={key} type="button" aria-current={active === key ? "page" : undefined} onClick={() => onSelect(key)}
             className={cn(

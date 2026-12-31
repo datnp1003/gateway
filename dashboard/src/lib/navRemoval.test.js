@@ -13,7 +13,7 @@ assert.ok(!appSrc.includes("ClustersTab"), "App.jsx must not import or reference
 
 // Active routes preserved in App.jsx
 assert.ok(appSrc.includes('"Routes"'), "App.jsx must contain 'Routes' tab")
-assert.ok(appSrc.includes('"Routes đang chạy"'), "App.jsx must title Routes 'Routes đang chạy'")
+assert.ok(appSrc.includes('"Live routes"'), "App.jsx must title Routes 'Live routes'")
 assert.ok(appSrc.includes("<RoutesTab"), "App.jsx must render RoutesTab")
 
 // Backend Targets removed from Sidebar navigation
@@ -21,6 +21,6 @@ assert.ok(!sidebarSrc.includes('"Backend Targets"'), "Sidebar.jsx must not conta
 assert.ok(!sidebarSrc.includes("Backend targets"), "Sidebar.jsx must not label 'Backend targets'")
 
 // Active routes preserved in Sidebar
-assert.ok(sidebarSrc.includes('"Routes đang chạy"'), "Sidebar.jsx must contain the 'Routes đang chạy' label")
+assert.ok(sidebarSrc.includes('"Live routes"'), "Sidebar.jsx must contain the 'Live routes' label")
 
 console.log("PASS: nav-removal regression (Backend Targets removed, Active routes preserved)")

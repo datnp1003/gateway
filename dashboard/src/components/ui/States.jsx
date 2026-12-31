@@ -2,6 +2,7 @@ import { CloudAlert } from "lucide-react"
 import { Button } from "./Button"
 import { Notice } from "./Notice"
 import { cn } from "../../lib/utils"
+import { t } from "../../lib/i18n.js"
 
 export function Card({ as: Tag = "section", className, ...props }) {
   return <Tag className={cn("min-w-0 rounded-card border bg-card", className)} {...props} />
@@ -39,8 +40,8 @@ export function LoadError({ title, onRetry }) {
     <div role="alert" className="grid justify-items-center gap-2 rounded-card border bg-card px-6 py-12 text-center">
       <span className="mb-2 grid size-12 place-items-center rounded-card bg-danger-bg text-danger"><CloudAlert size={24} aria-hidden="true" /></span>
       <p className="text-heading font-semibold">{title}</p>
-      <p className="text-body text-muted-foreground">Kiểm tra kết nối rồi thử lại.</p>
-      <Button variant="outline" className="mt-3" onClick={onRetry}>Thử lại</Button>
+      <p className="text-body text-muted-foreground">{t("Check your connection and try again.", "Kiểm tra kết nối rồi thử lại.")}</p>
+      <Button variant="outline" className="mt-3" onClick={onRetry}>{t("Try again", "Thử lại")}</Button>
     </div>
   )
 }
@@ -48,8 +49,8 @@ export function LoadError({ title, onRetry }) {
 /** A refresh failed but earlier data is still shown below. */
 export function StaleNotice({ onRetry }) {
   return (
-    <Notice tone="danger" role="alert" className="items-center max-lg:flex-wrap" action={<Button size="sm" variant="outline" onClick={onRetry}>Thử lại</Button>}>
-      Không tải được dữ liệu mới. Nội dung bên dưới có thể đã cũ.
+    <Notice tone="danger" role="alert" className="items-center max-lg:flex-wrap" action={<Button size="sm" variant="outline" onClick={onRetry}>{t("Try again", "Thử lại")}</Button>}>
+      {t("Could not load new data. The content below may be out of date.", "Không tải được dữ liệu mới. Nội dung bên dưới có thể đã cũ.")}
     </Notice>
   )
 }

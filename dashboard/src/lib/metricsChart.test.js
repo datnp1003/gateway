@@ -8,14 +8,14 @@ try {
   const { default: Chart } = await server.ssrLoadModule("/src/components/MetricsChart.jsx")
   const props = { title: "Traffic", series: [["requestsPerSecond", "Throughput", "blue"]], unit: "req/s" }
   const render = samples => renderToStaticMarkup(React.createElement(Chart, { ...props, samples }))
-  assert.match(render([]), /Chưa có lượt gọi nào trong khoảng này/)
+  assert.match(render([]), /No calls in this period yet/)
   const markup = render([
     { timestamp: "2026-01-01T00:00:00Z", requestsPerSecond: 2 },
     { timestamp: "2026-01-01T00:00:10Z", requestsPerSecond: 4 },
   ])
   // Non-domain mode: x spans the plot box left→right (left=72 at SSR width 440, right=width-12=428).
   assert.match(markup, /points="72,98 428,28"/)
-  assert.match(markup, /aria-label="Traffic: 2 mốc thời gian, theo giờ của trình duyệt"/)
+  assert.match(markup, /aria-label="Traffic: 2 time points, in the browser(&#x27;|')s time zone"/)
   assert.match(markup, />0 req\/s</)
   assert.match(markup, /Throughput: 4 req\/s/)
   // Single point → centered: 72 + (428-72)/2 = 250.

@@ -14,17 +14,18 @@ import useWide from "../hooks/useWide"
 import { accessSummary, createRule, deleteRule, setRestricted, setStrippedHeaders, splitHeaders, updateRule } from "../lib/apiAccess"
 import { joinGroupPath, publicEndpointUrl } from "../lib/groupPath"
 import { cn } from "../lib/utils"
+import { t } from "../lib/i18n.js"
 
 const MODES = [
-  [false, "Mở tất cả", "Mọi API của endpoint này đều gọi được."],
-  [true, "Chỉ mở API trong danh sách", "API không có trong danh sách, hoặc đang khóa, sẽ bị Gateway từ chối."],
+  [false, t("Open all", "Mở tất cả"), t("Every API of this endpoint can be called.", "Mọi API của endpoint này đều gọi được.")],
+  [true, t("Open listed APIs only", "Chỉ mở API trong danh sách"), t("Gateway rejects any API that is locked or not in the list.", "API không có trong danh sách, hoặc đang khóa, sẽ bị Gateway từ chối.")],
 ]
-const FILTERS = [["all", "Tất cả"], ["open", "Đang mở"], ["locked", "Đang khóa"]]
+const FILTERS = [["all", t("All", "Tất cả")], ["open", t("Open", "Đang mở")], ["locked", t("Locked", "Đang khóa")]]
 
 function ModeCard({ restricted, onPick }) {
   return (
     <Card as="fieldset" className="p-6 max-lg:p-4">
-      <legend className="float-left mb-4 w-full text-heading font-semibold">Chế độ</legend>
+      <legend className="float-left mb-4 w-full text-heading font-semibold">{t("Mode", "Chế độ")}</legend>
       <div className="clear-both grid gap-4 lg:grid-cols-2 max-lg:gap-3">
         {MODES.map(([value, title, description]) => (
           <label key={title} className={cn("flex gap-3 rounded-card border p-4", restricted === value ? "border-primary bg-selected ring-1 ring-primary" : "border-field hover:bg-secondary")}>
@@ -41,16 +42,16 @@ function ModeCard({ restricted, onPick }) {
 function RuleSwitch({ rule, name, busy, onToggle }) {
   return (
     <span className="inline-flex items-center gap-3">
-      <Switch checked={rule.isEnabled} busy={busy} onChange={onToggle} label={`Mở ${name}`} />
-      {busy ? <span className="text-label text-muted-foreground">Đang lưu…</span> : <RuleChip open={rule.isEnabled} />}
+      <Switch checked={rule.isEnabled} busy={busy} onChange={onToggle} label={t(`Open ${name}`, `Mở ${name}`)} />
+      {busy ? <span className="text-label text-muted-foreground">{t("Saving…", "Đang lưu…")}</span> : <RuleChip open={rule.isEnabled} />}
     </span>
   )
 }
 
 function RuleActions({ name, onEdit, onDelete }) {
   return <>
-    <Button variant="outline" size="xs" icon={Pencil} onClick={onEdit} aria-label={`Sửa ${name}`}>Sửa</Button>
-    <Button variant="outlineDanger" size="xs" icon={Trash2} onClick={onDelete} aria-label={`Xóa ${name}`}>Xóa</Button>
+    <Button variant="outline" size="xs" icon={Pencil} onClick={onEdit} aria-label={t(`Edit ${name}`, `Sửa ${name}`)}>{t("Edit", "Sửa")}</Button>
+    <Button variant="outlineDanger" size="xs" icon={Trash2} onClick={onDelete} aria-label={t(`Remove ${name}`, `Xóa ${name}`)}>{t("Remove", "Xóa")}</Button>
   </>
 }
 
@@ -74,7 +75,7 @@ function Rules({ rows, rowProps }) {
     <div className="overflow-hidden rounded-control border">
       <table className="w-full border-collapse text-left">
         <thead className="bg-background text-label text-muted-foreground">
-          <tr>{["Method", "Đường dẫn chính xác", "Trạng thái", "Thao tác"].map((label, index) => <th key={label} scope="col" className={cn("px-4 py-2.5 font-semibold", index === 3 && "text-right")}>{label}</th>)}</tr>
+          <tr>{["Method", t("Exact path", "Đường dẫn chính xác"), t("Status", "Trạng thái"), t("Actions", "Thao tác")].map((label, index) => <th key={label} scope="col" className={cn("px-4 py-2.5 font-semibold", index === 3 && "text-right")}>{label}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map(({ rule, path, name }) => {
@@ -127,7 +128,7 @@ export default function ApiAccessPage({ endpoint, group, stale, onRetry, onBack,
   const setMode = value => async () => {
     await setRestricted(endpoint.id, value)
     onChange({ restrictToApiRules: value })
-    done(value ? `Đã khóa ${endpoint.name} theo danh sách` : `Đã mở tất cả API của ${endpoint.name}`)
+    done(value ? t(`Locked ${endpoint.name} to the list`, `Đã khóa ${endpoint.name} theo danh sách`) : t(`Opened every API of ${endpoint.name}`, `Đã mở tất cả API của ${endpoint.name}`))
   }
   const setRuleOpen = async (rule, isEnabled) => {
     await updateRule(endpoint.id, rule.id, { isEnabled })
@@ -139,7 +140,7 @@ export default function ApiAccessPage({ endpoint, group, stale, onRetry, onBack,
     setSavingRule(rule.id)
     const result = await save(() => setRuleOpen(rule, !rule.isEnabled))
     setSavingRule(null)
-    if (result.ok) toast({ title: `${rule.isEnabled ? "Đã khóa" : "Đã mở"} ${name}`, variant: "success" })
+    if (result.ok) toast({ title: t(`${rule.isEnabled ? "Locked" : "Opened"} ${name}`, `${rule.isEnabled ? "Đã khóa" : "Đã mở"} ${name}`), variant: "success" })
     else if (result.error) toast({ title: result.error, variant: "destructive" })
   }
   const saveRule = async form => {
@@ -147,11 +148,11 @@ export default function ApiAccessPage({ endpoint, group, stale, onRetry, onBack,
     if (modal.rule) {
       await updateRule(endpoint.id, modal.rule.id, form)
       onChange(old => ({ apiRules: old.apiRules.map(item => item.id === modal.rule.id ? { ...item, ...form } : item) }))
-      done(`Đã lưu ${name}`)
+      done(t(`Saved ${name}`, `Đã lưu ${name}`))
     } else {
       const created = await createRule(endpoint.id, form)
       onChange(old => ({ apiRules: created?.id ? [...(old.apiRules ?? []), created] : old.apiRules }))
-      done(`Đã thêm ${name}`, "add-api")
+      done(t(`Added ${name}`, `Đã thêm ${name}`), "add-api")
     }
   }
   const saveHeaders = async (value, title, focusId) => {
@@ -163,21 +164,21 @@ export default function ApiAccessPage({ endpoint, group, stale, onRetry, onBack,
   const confirmRun = {
     lock: setMode(true),
     unlock: setMode(false),
-    lockRule: async () => { await setRuleOpen(modal.rule, false); done(`Đã khóa ${modal.api}`) },
+    lockRule: async () => { await setRuleOpen(modal.rule, false); done(t(`Locked ${modal.api}`, `Đã khóa ${modal.api}`)) },
     deleteRule: async () => {
       await deleteRule(endpoint.id, modal.rule.id)
       onChange(old => ({ apiRules: old.apiRules.filter(item => item.id !== modal.rule.id) }))
-      done(`Đã xóa ${modal.api} khỏi danh sách`, "add-api")
+      done(t(`Removed ${modal.api} from the list`, `Đã xóa ${modal.api} khỏi danh sách`), "add-api")
     },
-    header: () => saveHeaders(headers.filter(item => item !== modal.header).join(", "), `Đã ngừng xóa header ${modal.header}`, "add-header"),
+    header: () => saveHeaders(headers.filter(item => item !== modal.header).join(", "), t(`Header ${modal.header} is no longer removed`, `Đã ngừng xóa header ${modal.header}`), "add-header"),
   }
   const addApi = () => setModal({ kind: "rule" })
   const isLastOpen = rule => restricted && rule?.isEnabled && summary.open === 1
 
   return (
-    <div className="mx-auto grid max-w-[1128px] gap-6 max-lg:gap-4">
+    <div className="grid gap-6 max-lg:gap-4">
       <div className="flex flex-wrap items-center gap-4 max-lg:grid max-lg:gap-3">
-        <Button variant="outline" icon={ArrowLeft} onClick={onBack} className="max-lg:justify-self-start">Quay lại Endpoints</Button>
+        <Button variant="outline" icon={ArrowLeft} onClick={onBack} className="max-lg:justify-self-start">{t("Back to Endpoints", "Quay lại Endpoints")}</Button>
         <p className="text-heading font-semibold [overflow-wrap:anywhere] lg:hidden">{endpoint.name}</p>
         <code className="min-w-0 rounded-control border bg-card px-3 py-2 text-label [overflow-wrap:anywhere]">{publicEndpointUrl(window.location.origin, group?.path, endpoint.pathPattern)}</code>
         <AccessChip summary={summary} className="max-lg:min-h-10 lg:ml-auto" />
@@ -188,18 +189,18 @@ export default function ApiAccessPage({ endpoint, group, stale, onRetry, onBack,
 
       <Card className="grid gap-4 p-6 max-lg:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-heading font-semibold">Danh sách API</h2>
-          <Button id="add-api" icon={Plus} onClick={addApi} className="max-lg:w-full">Thêm API</Button>
+          <h2 className="text-heading font-semibold">{t("API list", "Danh sách API")}</h2>
+          <Button id="add-api" icon={Plus} onClick={addApi} className="max-lg:w-full">{t("Add API", "Thêm API")}</Button>
         </div>
-        {!restricted && <Notice>Danh sách chưa có tác dụng vì endpoint đang mở tất cả. Thêm API vào đây trước, rồi chọn Chỉ mở API trong danh sách.</Notice>}
+        {!restricted && <Notice>{t("The list has no effect while everything is open. Add APIs here first, then choose Open listed APIs only.", "Danh sách chưa có tác dụng vì endpoint đang mở tất cả. Thêm API vào đây trước, rồi chọn Chỉ mở API trong danh sách.")}</Notice>}
         {rules.length === 0 ? (
-          <Empty icon={List} title="Chưa có API nào trong danh sách" description="Thêm method và đường dẫn chính xác của API bạn muốn cho gọi." action={<Button variant="outline" icon={Plus} onClick={addApi}>Thêm API đầu tiên</Button>} />
+          <Empty icon={List} title={t("No APIs in the list yet", "Chưa có API nào trong danh sách")} description={t("Add the method and exact path of each API you want to allow.", "Thêm method và đường dẫn chính xác của API bạn muốn cho gọi.")} action={<Button variant="outline" icon={Plus} onClick={addApi}>{t("Add the first API", "Thêm API đầu tiên")}</Button>} />
         ) : <>
           <div className="flex flex-wrap items-end justify-between gap-4 max-lg:grid max-lg:grid-cols-1 max-lg:gap-3">
-            <Field label="Tìm API" className="lg:w-80">
-              {field => <SearchInput {...field} value={search} onChange={event => setSearch(event.target.value)} placeholder="Method hoặc đường dẫn" />}
+            <Field label={t("Search APIs", "Tìm API")} className="lg:w-80">
+              {field => <SearchInput {...field} value={search} onChange={event => setSearch(event.target.value)} placeholder={t("Method or path", "Method hoặc đường dẫn")} />}
             </Field>
-            <div role="group" aria-label="Lọc theo trạng thái" className="flex max-lg:flex-wrap max-lg:gap-2 lg:rounded-control lg:border lg:border-field lg:p-0.5">
+            <div role="group" aria-label={t("Filter by status", "Lọc theo trạng thái")} className="flex max-lg:flex-wrap max-lg:gap-2 lg:rounded-control lg:border lg:border-field lg:p-0.5">
               {FILTERS.map(([key, label]) => (
                 <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
                   className={cn("min-h-9 px-3 text-label font-semibold max-lg:min-h-11 max-lg:rounded-full max-lg:border max-lg:border-field max-lg:px-3.5 lg:rounded-md",
@@ -216,33 +217,33 @@ export default function ApiAccessPage({ endpoint, group, stale, onRetry, onBack,
               onEdit: () => setModal({ kind: "rule", rule }),
               onDelete: () => setModal({ kind: "deleteRule", rule, api: name }),
             })} />
-          ) : <Empty icon={SearchX} title="Không có API nào khớp bộ lọc" action={<Button variant="outline" onClick={() => { setSearch(""); setFilter("all") }}>Xóa bộ lọc</Button>} />}
+          ) : <Empty icon={SearchX} title={t("No APIs match the filters", "Không có API nào khớp bộ lọc")} action={<Button variant="outline" onClick={() => { setSearch(""); setFilter("all") }}>{t("Clear filters", "Xóa bộ lọc")}</Button>} />}
         </>}
       </Card>
 
       <Card className="grid gap-4 p-6 max-lg:p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="grid min-w-0 gap-1">
-            <h2 className="text-heading font-semibold">Header bị xóa trước khi chuyển tiếp</h2>
-            <p className="text-muted-foreground">Gateway bỏ các header này khỏi yêu cầu rồi mới gửi đến backend.</p>
+            <h2 className="text-heading font-semibold">{t("Headers removed before forwarding", "Header bị xóa trước khi chuyển tiếp")}</h2>
+            <p className="text-muted-foreground">{t("Gateway strips these headers from the request before sending it to the backend.", "Gateway bỏ các header này khỏi yêu cầu rồi mới gửi đến backend.")}</p>
           </div>
-          <Button id="add-header" variant="outline" icon={Plus} onClick={() => setModal({ kind: "headerAdd" })} className="max-lg:hidden">Thêm header</Button>
+          <Button id="add-header" variant="outline" icon={Plus} onClick={() => setModal({ kind: "headerAdd" })} className="max-lg:hidden">{t("Add header", "Thêm header")}</Button>
         </div>
         {headers.length ? (
           <ul className="divide-y rounded-control border">
             {headers.map(header => (
               <li key={header} className="flex min-h-13 items-center justify-between gap-3 px-4 py-2">
                 <code className="min-w-0 text-label [overflow-wrap:anywhere]">{header}</code>
-                <Button variant="outlineDanger" size="xs" icon={Trash2} onClick={() => setModal({ kind: "header", header })} aria-label={`Ngừng xóa header ${header}`}>Xóa</Button>
+                <Button variant="outlineDanger" size="xs" icon={Trash2} onClick={() => setModal({ kind: "header", header })} aria-label={t(`Stop removing header ${header}`, `Ngừng xóa header ${header}`)}>{t("Remove", "Xóa")}</Button>
               </li>
             ))}
           </ul>
-        ) : <p className="rounded-control bg-background px-4 py-3 text-muted-foreground">Chưa xóa header nào.</p>}
-        <Button variant="outline" icon={Plus} onClick={() => setModal({ kind: "headerAdd" })} className="lg:hidden">Thêm header</Button>
+        ) : <p className="rounded-control bg-background px-4 py-3 text-muted-foreground">{t("No headers are removed.", "Chưa xóa header nào.")}</p>}
+        <Button variant="outline" icon={Plus} onClick={() => setModal({ kind: "headerAdd" })} className="lg:hidden">{t("Add header", "Thêm header")}</Button>
       </Card>
 
       {modal?.kind === "rule" && <RuleModal initial={modal.rule} rules={rules} groupPath={group?.path} onSave={saveRule} onClose={() => setModal(null)} />}
-      {modal?.kind === "headerAdd" && <HeaderModal headers={headers} onSave={(value, added) => saveHeaders(value, `Đã thêm header ${added}`)} onClose={() => setModal(null)} />}
+      {modal?.kind === "headerAdd" && <HeaderModal headers={headers} onSave={(value, added) => saveHeaders(value, t(`Added header ${added}`, `Đã thêm header ${added}`))} onClose={() => setModal(null)} />}
       {confirmRun[modal?.kind] && (
         <AccessConfirm key={modal.kind} kind={modal.kind} endpoint={endpoint} summary={summary} openApis={rows.filter(row => row.rule.isEnabled).map(row => row.name)}
           api={modal.api} header={modal.header} lastOpen={isLastOpen(modal.rule)} run={confirmRun[modal.kind]} onClose={() => setModal(null)} onAddApi={addApi} />

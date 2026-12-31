@@ -8,8 +8,9 @@ import {
   getChallengeUrl,
 } from "../lib/auth"
 import { onSessionExpired } from "../lib/authEvents"
+import { t } from "../lib/i18n.js"
 
-const LOGIN_FAILED = "Không đăng nhập được. Kiểm tra kết nối mạng rồi thử lại."
+const LOGIN_FAILED = t("Could not sign in. Check your connection and try again.", "Không đăng nhập được. Kiểm tra kết nối mạng rồi thử lại.")
 
 /**
  * F1 + F3: Auth state hook — JWT-based, session-scoped, no refresh tokens.
@@ -76,7 +77,7 @@ export default function useAuth() {
     if (authParam === "error") {
       clearAuth()
       window.history.replaceState(null, "", window.location.pathname)
-      setLoggedOut({ loginError: "Không đăng nhập được. Bạn đã hủy hoặc có lỗi xảy ra, hãy thử lại." })
+      setLoggedOut({ loginError: t("Could not sign in. You cancelled or something went wrong. Try again.", "Không đăng nhập được. Bạn đã hủy hoặc có lỗi xảy ra, hãy thử lại.") })
       setLoading(false)
       return
     }
@@ -95,7 +96,7 @@ export default function useAuth() {
       const code = params.get("code")
       if (!code) {
         clearAuth()
-        setLoggedOut({ loginError: "Không đăng nhập được. Hãy thử lại từ đầu." })
+        setLoggedOut({ loginError: t("Could not sign in. Start again from the beginning.", "Không đăng nhập được. Hãy thử lại từ đầu.") })
         setLoading(false)
         return
       }

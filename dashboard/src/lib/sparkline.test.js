@@ -12,19 +12,19 @@ try {
 
   // Empty group → honest empty state, no SVG, no fabricated line.
   const empty = render([])
-  assert.match(empty, /Không có lượt gọi trong 1 giờ qua/)
+  assert.match(empty, /No calls in the last hour/)
   assert.doesNotMatch(empty, /<svg|<polyline/)
   // All-zero buckets are also empty (no observed attempts): honest, not a flat fake line.
-  assert.match(render([{ from: "2026-01-01T00:00:00Z", attempts: 0 }]), /Không có lượt gọi trong 1 giờ qua/)
+  assert.match(render([{ from: "2026-01-01T00:00:00Z", attempts: 0 }]), /No calls in the last hour/)
 
   const markup = render([
     { from: "2026-01-01T00:00:00Z", attempts: 2 },
     { from: "2026-01-01T00:30:00Z", attempts: 4 },
   ])
   // Accessible label states totals, bucket count, window and peak; a <title> mirrors it.
-  assert.match(markup, /aria-label="orders: 6 lượt gọi trong 1 giờ qua, cao nhất 4 lượt mỗi phút"/)
+  assert.match(markup, /aria-label="orders: 6 calls in the last hour, peak 4 per minute"/)
   assert.match(markup, /role="img"/)
-  assert.match(markup, /<title>orders: 6 lượt gọi trong 1 giờ qua, cao nhất 4 lượt mỗi phút<\/title>/)
+  assert.match(markup, /<title>orders: 6 calls in the last hour, peak 4 per minute<\/title>/)
   // One line, coordinate-mapped by domain: starts at x=PAD, half the peak at mid height; the peak at 00:30 sits in the middle, at the top.
   assert.match(markup, /points="2,18 120,2"/)
   // A single minute still draws a visible stroke.

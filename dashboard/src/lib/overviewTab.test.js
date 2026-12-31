@@ -28,36 +28,36 @@ await withFetchedData(() => data, async load => {
   // Nothing fetched yet: a loading status and no figures at all.
   const loading = render(undefined)
   assert.match(loading, /role="status"/)
-  assert.match(loading, /Đang tải số liệu…/)
+  assert.match(loading, /Loading metrics…/)
   assert.deepEqual(metrics(loading), [])
 
   const markup = render(overview)
-  assert.deepEqual(metrics(markup), ["128", "18.420", "1,25%", "0,342 s"])
-  for (const text of ["IP khác nhau hôm nay", "Tổng lượt gọi hôm nay", "Tỷ lệ lỗi", "Độ trễ trung bình", "Hôm qua: 141", "Hôm qua: 21.905"]) assert.ok(markup.includes(text), text)
+  assert.deepEqual(metrics(markup), ["128", "18,420", "1.25%", "0.342 s"])
+  for (const text of ["Unique IPs today", "Total calls today", "Error rate", "Average latency", "Yesterday: 141", "Yesterday: 21,905"]) assert.ok(markup.includes(text), text)
   // 1/80 now against 2/200 before = +0.25 points.
-  assert.match(markup, /Tăng<\/span> 0,25 điểm/)
+  assert.match(markup, /Up<\/span> 0.25 pts/)
   // Unknown IPs are left out of the count, and the card says so.
-  assert.match(markup, /Chỉ tính các lượt gọi có ghi nhận IP/)
+  assert.match(markup, /Counts only calls with a recorded IP/)
 
   // One panel each; the chart covers the whole local day.
-  for (const title of ["Lưu lượng hôm nay", "Groups trong 1 giờ qua", "Endpoint được gọi trong 5 phút qua"]) assert.equal(markup.split(`>${title}</h2>`).length - 1, 1, title)
+  for (const title of ["Traffic today", "Groups in the last hour", "Endpoints called in the last 5 minutes"]) assert.equal(markup.split(`>${title}</h2>`).length - 1, 1, title)
   assert.equal(markup.match(/<polyline fill/g).length, 2)
   assert.ok(markup.includes(Intl.DateTimeFormat().resolvedOptions().timeZone))
 
-  assert.match(markup, /42 lượt\/phút/)
-  assert.match(markup, /99,10% thành công/)
+  assert.match(markup, /42 calls\/min/)
+  assert.match(markup, /99.10% success/)
   // A quiet group is not rounded down to zero, and has no invented success rate.
-  assert.match(markup, /0,02 lượt\/phút/)
-  assert.match(markup, /Chưa có số liệu/)
+  assert.match(markup, /0.02 calls\/min/)
+  assert.match(markup, /No data yet/)
   assert.match(markup, /HTTP 200/)
-  assert.match(markup, /0,812 s/)
-  assert.match(markup, /Lỗi mạng/)
+  assert.match(markup, /0.812 s/)
+  assert.match(markup, /Network error/)
 
   // Missing numbers are dashes, an empty system says so.
   const empty = render({ windows: overview.windows, requests: {}, traffic: [], groups: [], recentEndpoints: [] })
   assert.deepEqual(metrics(empty), ["—", "—", "—", "—"])
-  assert.match(empty, /Chưa có group nào được gọi trong 1 giờ qua/)
-  assert.match(empty, /Chưa có endpoint nào được gọi trong 5 phút qua/)
+  assert.match(empty, /No groups were called in the last hour/)
+  assert.match(empty, /No endpoints were called in the last 5 minutes/)
   assert.doesNotMatch(empty, /<polyline|<circle cx="\d+(\.\d+)?" cy="\d+(\.\d+)?" r="2.5"/)
 })
 console.log("PASS: overview loading, figures from the API, trend, groups, recent endpoints, empty state")

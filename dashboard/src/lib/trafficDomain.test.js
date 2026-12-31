@@ -18,7 +18,7 @@ try {
   // A single 06:00 bucket sits at 1/4 of the axis (x = 72 + 0.25*(428-72) = 161), NOT centered/at the left edge.
   const one = render([{ from: "2026-09-11T06:00:00Z", attempts: 3 }])
   assert.match(one, /cx="161"/, "06:00 bucket placed against fixed day bounds")
-  assert.doesNotMatch(one, /Chưa có lượt gọi nào/, "fixed domain shows a partial day, not the empty message")
+  assert.doesNotMatch(one, /No calls in this period/, "fixed domain shows a partial day, not the empty message")
 
   // Two sparse buckets keep absolute placement (10:00 -> x=220.83.., 22:00 -> x=398.16..), independent of each other.
   const sparse = render([
@@ -29,7 +29,7 @@ try {
   assert.match(sparse, /398\./, "second sparse point anchored to 22:00 of the day")
 
   // Tick labels: the day runs from 00:00 to 24:00 with 06/12/18 between; the axis says whose clock it uses.
-  assert.match(one, /theo giờ của trình duyệt/)
+  assert.match(one, /in the browser(&#x27;|')s time zone/)
   assert.deepEqual(ticksOf(one), ["00:00", "06:00", "12:00", "18:00", "24:00"])
 
   // Empty day: still a full-bounds axis with both boundary labels, no fabricated points/polyline/counts.

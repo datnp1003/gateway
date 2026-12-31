@@ -18,9 +18,10 @@ import { buildFullPayload } from "../lib/endpointPayload"
 import { formatNumber } from "../lib/format"
 import { groupPrefix, publicEndpointUrl } from "../lib/groupPath"
 import { splitRanges } from "../lib/policyPayload"
+import { t } from "../lib/i18n.js"
 
 const endpointUrl = id => `/api/management/endpoints/${id}`
-const rangesLabel = value => { const count = splitRanges(value).length; return count ? `${count} dải` : "chưa đặt" }
+const rangesLabel = value => { const count = splitRanges(value).length; return count ? t(`${count} ${count === 1 ? "range" : "ranges"}`, `${count} dải`) : t("not set", "chưa đặt") }
 
 function EnabledSwitch({ endpoint, onSaved }) {
   const { toast } = useToast()
@@ -30,13 +31,13 @@ function EnabledSwitch({ endpoint, onSaved }) {
       await send(endpointUrl(endpoint.id), "PUT", buildFullPayload(endpoint, { isEnabled: !endpoint.isEnabled }))
       onSaved({ isEnabled: !endpoint.isEnabled })
     })
-    if (result.ok) toast({ title: endpoint.isEnabled ? `Đã tắt endpoint ${endpoint.name}` : `Đã bật endpoint ${endpoint.name}`, variant: "success" })
+    if (result.ok) toast({ title: endpoint.isEnabled ? t(`Disabled endpoint ${endpoint.name}`, `Đã tắt endpoint ${endpoint.name}`) : t(`Enabled endpoint ${endpoint.name}`, `Đã bật endpoint ${endpoint.name}`), variant: "success" })
     else if (result.error) toast({ title: result.error, variant: "destructive" })
   }
   return (
     <span className="inline-flex shrink-0 items-center gap-2">
-      <span className="text-label font-semibold">{busy ? "Đang lưu…" : endpoint.isEnabled ? "Bật" : "Tắt"}</span>
-      <Switch checked={endpoint.isEnabled} busy={busy} onChange={toggle} label={`Bật endpoint ${endpoint.name}`} />
+      <span className="text-label font-semibold">{busy ? t("Saving…", "Đang lưu…") : endpoint.isEnabled ? t("On", "Bật") : t("Off", "Tắt")}</span>
+      <Switch checked={endpoint.isEnabled} busy={busy} onChange={toggle} label={t(`Enable endpoint ${endpoint.name}`, `Bật endpoint ${endpoint.name}`)} />
     </span>
   )
 }
@@ -45,11 +46,11 @@ function EndpointCard({ endpoint, group, onCopy, onOpen, onAccess, onSaved }) {
   const url = publicEndpointUrl(window.location.origin, group?.path, endpoint.pathPattern)
   const groupOff = group && !group.isEnabled
   const summary = accessSummary(endpoint)
-  const lockButton = summary.state === "open" ? "Khóa API" : "Sửa danh sách khóa"
+  const lockButton = summary.state === "open" ? t("API lock", "Khóa API") : t("Edit lock list", "Sửa danh sách khóa")
   const policyButtons = [
     ["allow", Shield, `Allow IPs: ${rangesLabel(endpoint.allowedIpRanges)}`],
     ["block", Ban, `Block IPs: ${rangesLabel(endpoint.blockedIpRanges)}`],
-    ["rate", Gauge, `Rate limit: ${endpoint.rateLimitPerMinute ? `${formatNumber(endpoint.rateLimitPerMinute)}/phút` : "chưa đặt"}`],
+    ["rate", Gauge, t(`Rate limit: ${endpoint.rateLimitPerMinute ? `${formatNumber(endpoint.rateLimitPerMinute)}/min` : "not set"}`, `Rate limit: ${endpoint.rateLimitPerMinute ? `${formatNumber(endpoint.rateLimitPerMinute)}/phút` : "chưa đặt"}`)],
   ]
   return (
     <Card as="li" className="grid gap-4 p-5 max-lg:p-4">
@@ -57,11 +58,11 @@ function EndpointCard({ endpoint, group, onCopy, onOpen, onAccess, onSaved }) {
         <div className="grid min-w-0 gap-2">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <h2 className="text-heading font-semibold [overflow-wrap:anywhere]">{endpoint.name}</h2>
-            <Chip className="text-foreground">{group?.name ?? "Không rõ group"}</Chip>
-            {groupOff && <Chip tone="neutral" icon={Ban}>Group đang tắt</Chip>}
+            <Chip className="text-foreground">{group?.name ?? t("Unknown group", "Không rõ group")}</Chip>
+            {groupOff && <Chip tone="neutral" icon={Ban}>{t("Group is off", "Group đang tắt")}</Chip>}
           </div>
           <div className="max-lg:hidden"><Address endpoint={endpoint} group={group} url={url} onCopy={onCopy} /></div>
-          {groupOff && <p className="text-label text-muted-foreground">Group đang tắt nên endpoint này chưa gọi được.</p>}
+          {groupOff && <p className="text-label text-muted-foreground">{t("The group is off, so this endpoint cannot be called.", "Group đang tắt nên endpoint này chưa gọi được.")}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <EnabledSwitch endpoint={endpoint} onSaved={onSaved} />
@@ -90,8 +91,8 @@ function EndpointCard({ endpoint, group, onCopy, onOpen, onAccess, onSaved }) {
 
 function EditButtons({ endpoint, onOpen }) {
   return <>
-    <Button variant="outline" size="sm" icon={Pencil} onClick={() => onOpen("edit")} aria-label={`Sửa endpoint ${endpoint.name}`}>Sửa</Button>
-    <Button variant="outlineDanger" size="sm" icon={Trash2} onClick={() => onOpen("delete")} aria-label={`Xóa endpoint ${endpoint.name}`}>Xóa</Button>
+    <Button variant="outline" size="sm" icon={Pencil} onClick={() => onOpen("edit")} aria-label={t(`Edit endpoint ${endpoint.name}`, `Sửa endpoint ${endpoint.name}`)}>{t("Edit", "Sửa")}</Button>
+    <Button variant="outlineDanger" size="sm" icon={Trash2} onClick={() => onOpen("delete")} aria-label={t(`Delete endpoint ${endpoint.name}`, `Xóa endpoint ${endpoint.name}`)}>{t("Delete", "Xóa")}</Button>
   </>
 }
 
@@ -99,15 +100,15 @@ function Address({ endpoint, group, url, onCopy }) {
   return (
     <div className="grid gap-1.5 max-lg:gap-2 max-lg:rounded-control max-lg:bg-background max-lg:p-3">
       <div className="flex flex-wrap items-center gap-2 max-lg:grid">
-        <span className="text-note text-muted-foreground lg:hidden">URL công khai</span>
+        <span className="text-note text-muted-foreground lg:hidden">{t("Public URL", "URL công khai")}</span>
         <code className="min-w-0 text-label [overflow-wrap:anywhere]">{url}</code>
-        <Button variant="outline" size="xs" icon={Copy} onClick={() => onCopy(url)} aria-label={`Copy URL của ${endpoint.name}`} className="justify-self-start lg:min-h-7">Copy URL</Button>
+        <Button variant="outline" size="xs" icon={Copy} onClick={() => onCopy(url)} aria-label={t(`Copy URL of ${endpoint.name}`, `Copy URL của ${endpoint.name}`)} className="justify-self-start lg:min-h-7">Copy URL</Button>
         <ArrowRight size={16} aria-hidden="true" className="shrink-0 text-muted-foreground max-lg:hidden" />
-        <span className="text-note text-muted-foreground lg:sr-only">Chuyển đến</span>
+        <span className="text-note text-muted-foreground lg:sr-only">{t("Forwards to", "Chuyển đến")}</span>
         <code className="min-w-0 text-label text-muted-foreground [overflow-wrap:anywhere]">{endpoint.destination}</code>
       </div>
       <p className="text-note text-muted-foreground [overflow-wrap:anywhere]">
-        Mẫu đường dẫn: <code>{endpoint.pathPattern}</code> <span aria-hidden="true">·</span> Tiền tố bỏ đi: <code>{endpoint.removePrefix || groupPrefix(group?.path)}</code>
+        {t("Path pattern: ", "Mẫu đường dẫn: ")}<code>{endpoint.pathPattern}</code> <span aria-hidden="true">·</span>{t(" Removed prefix: ", " Tiền tố bỏ đi: ")}<code>{endpoint.removePrefix || groupPrefix(group?.path)}</code>
       </p>
     </div>
   )
@@ -148,9 +149,9 @@ export default function EndpointsTab({ access, onAccess }) {
     const endpoint = data?.find(item => item.id === access.id)
     const back = () => { setReturnTo(access.id); onAccess(null) }
     if (!endpoint) {
-      if (loading) return <Loading label="Đang tải danh sách API…" />
-      if (!data) return <LoadError title="Không tải được danh sách API" onRetry={refetch} />
-      return <Empty icon={SearchX} title="Endpoint này không còn tồn tại" description="Có thể nó vừa bị xóa ở nơi khác." action={<Button variant="outline" onClick={back}>Quay lại Endpoints</Button>} />
+      if (loading) return <Loading label={t("Loading API list…", "Đang tải danh sách API…")} />
+      if (!data) return <LoadError title={t("Could not load the API list", "Không tải được danh sách API")} onRetry={refetch} />
+      return <Empty icon={SearchX} title={t("This endpoint no longer exists", "Endpoint này không còn tồn tại")} description={t("It may have just been deleted elsewhere.", "Có thể nó vừa bị xóa ở nơi khác.")} action={<Button variant="outline" onClick={back}>{t("Back to Endpoints", "Quay lại Endpoints")}</Button>} />
     }
     return <ApiAccessPage endpoint={endpoint} group={groupOf(endpoint)} stale={!!error} onRetry={refetch} onBack={back} onChange={changes => change(endpoint.id, changes)} />
   }
@@ -158,9 +159,9 @@ export default function EndpointsTab({ access, onAccess }) {
   const copy = async url => {
     try {
       await navigator.clipboard.writeText(url)
-      toast({ title: "Đã copy URL", description: url.includes("{") ? "Thay tham số đường dẫn trước khi gọi." : undefined, variant: "success" })
+      toast({ title: t("URL copied", "Đã copy URL"), description: url.includes("{") ? t("Replace the path parameters before calling it.", "Thay tham số đường dẫn trước khi gọi.") : undefined, variant: "success" })
     } catch {
-      toast({ title: "Không copy được. Hãy chọn URL rồi copy thủ công.", variant: "destructive" })
+      toast({ title: t("Could not copy. Select the URL and copy it manually.", "Không copy được. Hãy chọn URL rồi copy thủ công."), variant: "destructive" })
     }
   }
 
@@ -184,39 +185,39 @@ export default function EndpointsTab({ access, onAccess }) {
   return (
     <div className="grid gap-4">
       <Card className="grid items-end gap-4 p-4 max-lg:grid-cols-2 max-lg:gap-3 lg:grid-cols-[1fr_12rem_12rem_auto]">
-        <Field label="Tìm endpoint" className="max-lg:col-span-2">
-          {field => <SearchInput {...field} value={search} onChange={event => setSearch(event.target.value)} placeholder="Tên, đường dẫn hoặc đích" />}
+        <Field label={t("Search endpoints", "Tìm endpoint")} className="max-lg:col-span-2">
+          {field => <SearchInput {...field} value={search} onChange={event => setSearch(event.target.value)} placeholder={t("Name, path or destination", "Tên, đường dẫn hoặc đích")} />}
         </Field>
         <Field label="Group">
           {field => (
             <Select {...field} value={groupId} onChange={event => setGroupId(event.target.value)}>
-              <option value="all">Tất cả group</option>
+              <option value="all">{t("All groups", "Tất cả group")}</option>
               {groupList.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
             </Select>
           )}
         </Field>
-        <Field label="Khóa API">
+        <Field label={t("API lock", "Khóa API")}>
           {field => (
             <Select {...field} value={lock} onChange={event => setLock(event.target.value)}>
-              <option value="all">Tất cả trạng thái</option>
-              <option value="locked">Đang khóa</option>
-              <option value="open">Đang mở tất cả</option>
+              <option value="all">{t("All statuses", "Tất cả trạng thái")}</option>
+              <option value="locked">{t("Locked", "Đang khóa")}</option>
+              <option value="open">{t("All open", "Đang mở tất cả")}</option>
             </Select>
           )}
         </Field>
-        <Button id="add-endpoint" icon={Plus} disabled={!canCreate} onClick={() => setModal({ kind: "create" })} className="max-lg:col-span-2">Thêm endpoint</Button>
+        <Button id="add-endpoint" icon={Plus} disabled={!canCreate} onClick={() => setModal({ kind: "create" })} className="max-lg:col-span-2">{t("Add endpoint", "Thêm endpoint")}</Button>
       </Card>
 
       {error && data && <StaleNotice onRetry={refetch} />}
       {!error && groupsError && <StaleNotice onRetry={refetchGroups} />}
 
-      {!data && loading && <Loading label="Đang tải endpoint…" />}
-      {!data && !loading && <LoadError title="Không tải được danh sách endpoint" onRetry={refetch} />}
-      {data && data.length > 0 && <p role="status" className="text-label text-muted-foreground">{shown.length} endpoint · {lockedCount} đang khóa theo danh sách</p>}
+      {!data && loading && <Loading label={t("Loading endpoints…", "Đang tải endpoint…")} />}
+      {!data && !loading && <LoadError title={t("Could not load endpoints", "Không tải được danh sách endpoint")} onRetry={refetch} />}
+      {data && data.length > 0 && <p role="status" className="text-label text-muted-foreground">{shown.length} {t(shown.length === 1 ? "endpoint" : "endpoints", "endpoint")} · {lockedCount}{t(" locked to a list", " đang khóa theo danh sách")}</p>}
       {data?.length === 0 && !groupsLoading && (noGroups
-        ? <Empty icon={FolderPlus} title="Chưa có group nào" description="Tạo group trước, rồi thêm endpoint vào group đó." />
-        : <Empty icon={Server} title="Chưa có endpoint nào" description="Thêm endpoint để đưa một dịch vụ ra ngoài qua Gateway." action={<Button icon={Plus} disabled={!canCreate} onClick={() => setModal({ kind: "create" })}>Thêm endpoint</Button>} />)}
-      {data?.length > 0 && !shown.length && <Empty icon={SearchX} title="Không có endpoint nào khớp bộ lọc" description="Thử thay đổi từ khóa hoặc bộ lọc tìm kiếm của bạn." action={<Button variant="outline" onClick={clearFilters}>Xóa bộ lọc</Button>} />}
+        ? <Empty icon={FolderPlus} title={t("No groups yet", "Chưa có group nào")} description={t("Create a group first, then add endpoints to it.", "Tạo group trước, rồi thêm endpoint vào group đó.")} />
+        : <Empty icon={Server} title={t("No endpoints yet", "Chưa có endpoint nào")} description={t("Add an endpoint to expose a service through Gateway.", "Thêm endpoint để đưa một dịch vụ ra ngoài qua Gateway.")} action={<Button icon={Plus} disabled={!canCreate} onClick={() => setModal({ kind: "create" })}>{t("Add endpoint", "Thêm endpoint")}</Button>} />)}
+      {data?.length > 0 && !shown.length && <Empty icon={SearchX} title={t("No endpoints match the filters", "Không có endpoint nào khớp bộ lọc")} description={t("Try a different search or filter.", "Thử thay đổi từ khóa hoặc bộ lọc tìm kiếm của bạn.")} action={<Button variant="outline" onClick={clearFilters}>{t("Clear filters", "Xóa bộ lọc")}</Button>} />}
 
       {shown.length > 0 && (
         <ul className="grid gap-4">
@@ -231,10 +232,10 @@ export default function EndpointsTab({ access, onAccess }) {
       {modal?.kind === "edit" && <EndpointModal initial={target} groups={groupList} onClose={close} onSaved={saved} />}
       {modal?.kind === "delete" && <DeleteEndpointModal endpoint={target} onClose={close} onDeleted={() => { saved(); requestAnimationFrame(() => document.getElementById("add-endpoint")?.focus()) }} />}
       {modal?.kind === "rate" && <RateLimitModal name={target.name} value={target.rateLimitPerMinute} onSave={savePolicy("rateLimitPerMinute")} onClose={close} />}
-      {modal?.kind === "allow" && <IpRangesModal kind="Allow" name={target.name} value={target.allowedIpRanges} label="Dải IP, cách nhau bằng dấu phẩy hoặc xuống dòng"
-        description="Chỉ các IP trong danh sách được gọi endpoint này, cộng thêm quy tắc của group." onSave={savePolicy("allowedIpRanges")} onClose={close} />}
-      {modal?.kind === "block" && <IpRangesModal kind="Block" name={target.name} value={target.blockedIpRanges} label="Dải IP, cách nhau bằng dấu phẩy hoặc xuống dòng"
-        description="IP trong danh sách bị từ chối, cộng thêm quy tắc của group." onSave={savePolicy("blockedIpRanges")} onClose={close} />}
+      {modal?.kind === "allow" && <IpRangesModal kind="Allow" name={target.name} value={target.allowedIpRanges} label={t("IP ranges, separated by commas or new lines", "Dải IP, cách nhau bằng dấu phẩy hoặc xuống dòng")}
+        description={t("Only listed IPs can call this endpoint. Group rules also apply.", "Chỉ các IP trong danh sách được gọi endpoint này, cộng thêm quy tắc của group.")} onSave={savePolicy("allowedIpRanges")} onClose={close} />}
+      {modal?.kind === "block" && <IpRangesModal kind="Block" name={target.name} value={target.blockedIpRanges} label={t("IP ranges, separated by commas or new lines", "Dải IP, cách nhau bằng dấu phẩy hoặc xuống dòng")}
+        description={t("Listed IPs are rejected. Group rules also apply.", "IP trong danh sách bị từ chối, cộng thêm quy tắc của group.")} onSave={savePolicy("blockedIpRanges")} onClose={close} />}
     </div>
   )
 }

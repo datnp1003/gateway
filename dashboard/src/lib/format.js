@@ -1,10 +1,12 @@
+import { locale } from "./i18n.js"
+
 export const EMPTY = "—"
 
 export const formatNumber = (value, digits = 0) =>
-  value == null ? EMPTY : Number(value).toLocaleString("vi-VN", { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  value == null ? EMPTY : Number(value).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
 /** Calls per minute are averages over an hour, so quiet groups sit below 1. */
-export const formatRate = value => value == null ? EMPTY : Number(value).toLocaleString("vi-VN", { maximumFractionDigits: value < 10 ? 2 : 1 })
+export const formatRate = value => value == null ? EMPTY : Number(value).toLocaleString(locale, { maximumFractionDigits: value < 10 ? 2 : 1 })
 
 export const formatPercent = value => value == null ? EMPTY : `${formatNumber(value, 2)}%`
 

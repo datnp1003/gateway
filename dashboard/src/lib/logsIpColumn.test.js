@@ -13,17 +13,17 @@ await withFetchedData(url => url.includes("/events") ? { items, hasNext: false, 
 
   // All columns are kept, with the client IP between the outcome and the HTTP status.
   const headers = [...markup.matchAll(/<th [^>]*>([^<]*)<\/th>/g)].map(match => match[1])
-  assert.deepEqual(headers, ["Thời gian", "Đường dẫn", "Endpoint", "Kết quả", "IP gọi đến", "Mã HTTP", "Độ trễ"])
+  assert.deepEqual(headers, ["Time", "Path", "Endpoint", "Outcome", "Caller IP", "HTTP status", "Latency"])
 
   const rows = [...markup.matchAll(/<tr class[^>]*>(.*?)<\/tr>/g)].map(match => [...match[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(cell => cell[1].replace(/<[^>]*>/g, "")))
   assert.equal(rows.length, 2)
   for (const row of rows) assert.equal(row.length, 7)
-  assert.deepEqual(rows[0].slice(3), ["Backend đã trả lời", "192.0.2.7", "200", "812,4 ms"])
+  assert.deepEqual(rows[0].slice(3), ["Backend responded", "192.0.2.7", "200", "812.4 ms"])
   // Missing values read as a dash, never as 0 or "null".
-  assert.deepEqual(rows[1].slice(3), ["Lỗi mạng", "—", "—", "—"])
+  assert.deepEqual(rows[1].slice(3), ["Network error", "—", "—", "—"])
 })
 await withFetchedData(url => url.includes("/events") ? { items: [], hasNext: false, nextCursor: null } : [], async load => {
   const { default: LogsTab } = await load("/src/components/LogsTab.jsx")
-  assert.match(renderToStaticMarkup(React.createElement(LogsTab)), /Không có lượt gọi nào trong khoảng này/)
+  assert.match(renderToStaticMarkup(React.createElement(LogsTab)), /No calls in this period/)
 })
 console.log("PASS: logs columns, client IP position, dashes for missing values, empty state")

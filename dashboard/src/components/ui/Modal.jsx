@@ -3,6 +3,7 @@ import { X } from "lucide-react"
 import { Button } from "./Button"
 import { Notice } from "./Notice"
 import { cn } from "../../lib/utils"
+import { t } from "../../lib/i18n.js"
 
 const TILE = {
   warning: "bg-warning-bg text-warning",
@@ -46,7 +47,7 @@ export default function Modal({ title, onClose, onSubmit, busy = false, width = 
             <h2 id={titleId} className="min-w-0 text-heading font-semibold [overflow-wrap:anywhere]">{title}</h2>
           </div>
           <button type="button" onClick={close} className="-mr-2 inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-control px-2 text-label font-medium text-muted-foreground hover:bg-secondary max-lg:min-h-11">
-            <X size={16} aria-hidden="true" />Đóng
+            <X size={16} aria-hidden="true" />{t("Close", "Đóng")}
           </button>
         </div>
         <div className="grid min-h-0 content-start gap-4 overflow-y-auto px-6 py-5 max-lg:px-4">{children}</div>
@@ -60,7 +61,7 @@ export default function Modal({ title, onClose, onSubmit, busy = false, width = 
 export function ConfirmModal({ title, icon, tone, confirmLabel, confirmIcon, confirmVariant = "primary", busyLabel, busy, error, onConfirm, onClose, children }) {
   return (
     <Modal title={title} icon={icon} tone={tone} onClose={onClose} busy={busy} width={480} footer={<>
-      <Button variant="outline" onClick={() => { if (!busy) onClose() }} data-autofocus>Hủy</Button>
+      <Button variant="outline" onClick={() => { if (!busy) onClose() }} data-autofocus>{t("Cancel", "Hủy")}</Button>
       <Button variant={confirmVariant} icon={confirmIcon} busy={busy} busyLabel={busyLabel} onClick={onConfirm}>{confirmLabel}</Button>
     </>}>
       {children}

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { Card } from "./ui/States"
 import { formatDateTime } from "../lib/format"
+import { locale, t } from "../lib/i18n.js"
 
-const clock = ms => new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms))
-const dayAndClock = ms => new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms))
+const clock = ms => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms))
+const dayAndClock = ms => new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms))
 const timestamp = sample => sample.from ?? sample.timestamp
 
 // ponytail: native SVG for the existing bounded history; use a chart library only for interactive zoom.
@@ -18,7 +19,7 @@ export default function MetricsChart({ title, samples, series, unit, domain }) {
     return () => observer.disconnect()
   }, [])
   const digits = unit === "s" ? 3 : 1
-  const show = value => value.toLocaleString("vi-VN", { maximumFractionDigits: digits })
+  const show = value => value.toLocaleString(locale, { maximumFractionDigits: digits })
   const left = width < 400 ? 58 : 72
   const right = width - 12
   const points = (samples ?? []).filter(sample => Number.isFinite(Date.parse(timestamp(sample))))
@@ -38,8 +39,8 @@ export default function MetricsChart({ title, samples, series, unit, domain }) {
     <Card className="p-5 max-lg:p-4">
       <h2 className="mb-3 text-heading font-semibold">{title}</h2>
       <div ref={container}>
-        {!domain && !values.length ? <p className="flex h-48 items-center text-muted-foreground">Chưa có lượt gọi nào trong khoảng này.</p> : (
-          <svg viewBox={`0 0 ${width} 212`} role="img" aria-label={`${title}: ${points.length} mốc thời gian, theo giờ của trình duyệt`} className="h-53 w-full">
+        {!domain && !values.length ? <p className="flex h-48 items-center text-muted-foreground">{t("No calls in this period yet.", "Chưa có lượt gọi nào trong khoảng này.")}</p> : (
+          <svg viewBox={`0 0 ${width} 212`} role="img" aria-label={t(`${title}: ${points.length} time points, in the browser's time zone`, `${title}: ${points.length} mốc thời gian, theo giờ của trình duyệt`)} className="h-53 w-full">
             {[0, 0.5, 1].map(f => (
               <g key={f}>
                 <line x1={left} x2={right} y1={y(max * f)} y2={y(max * f)} strokeDasharray={f ? "4 4" : undefined} className="stroke-border" />

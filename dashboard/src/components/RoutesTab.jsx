@@ -4,6 +4,7 @@ import { AccessChip, Chip } from "./ui/Chip"
 import { Card, Empty, LoadError, Loading, StaleNotice } from "./ui/States"
 import { useFetchWithRefetch } from "../hooks/useFetch"
 import { accessSummary } from "../lib/apiAccess"
+import { t } from "../lib/i18n.js"
 
 function forwardedPath(route) {
   const prefix = route.removePrefix
@@ -19,29 +20,29 @@ function AddressBox({ label, children }) {
 function Mapping({ route, destination }) {
   return (
     <div className="grid items-center gap-3 max-lg:gap-1.5 lg:grid-cols-[1fr_auto_1fr]">
-      <AddressBox label="Địa chỉ công khai">{window.location.origin}{route.path}</AddressBox>
+      <AddressBox label={t("Public address", "Địa chỉ công khai")}>{window.location.origin}{route.path}</AddressBox>
       <ArrowRight size={18} aria-hidden="true" className="text-muted-foreground max-lg:hidden" />
       <ArrowDown size={18} aria-hidden="true" className="justify-self-center text-muted-foreground lg:hidden" />
-      <AddressBox label="Chuyển đến">{destination.replace(/\/+$/, "")}{forwardedPath(route)}</AddressBox>
+      <AddressBox label={t("Forwards to", "Chuyển đến")}>{destination.replace(/\/+$/, "")}{forwardedPath(route)}</AddressBox>
     </div>
   )
 }
 
 function RouteCard({ route, endpoint }) {
   const summary = endpoint && accessSummary(endpoint)
-  if (summary) summary.label = summary.state === "open" ? "Mở tất cả API" : summary.open ? `Khóa: mở ${summary.open} trong ${summary.total} API` : "Khóa: chưa mở API nào"
+  if (summary) summary.label = summary.state === "open" ? t("All APIs open", "Mở tất cả API") : summary.open ? t(`Locked: ${summary.open} of ${summary.total} APIs open`, `Khóa: mở ${summary.open} trong ${summary.total} API`) : t("Locked: no APIs open", "Khóa: chưa mở API nào")
   return (
     <Card as="li" className="grid gap-4 p-5 max-lg:p-4">
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="flex w-full items-center justify-between gap-2.5 lg:contents">
           <h2 className="text-heading font-semibold [overflow-wrap:anywhere]">{route.name}</h2>
-          <Chip className="text-foreground">{route.group || "Không rõ group"}</Chip>
+          <Chip className="text-foreground">{route.group || t("Unknown group", "Không rõ group")}</Chip>
         </div>
         {summary && <AccessChip summary={summary} />}
-        <span className="text-label text-muted-foreground lg:ml-auto">{route.destinations.length} backend</span>
+        <span className="text-label text-muted-foreground lg:ml-auto">{route.destinations.length} {t(route.destinations.length === 1 ? "backend" : "backends", "backend")}</span>
       </div>
       {route.destinations.map(destination => <Mapping key={destination} route={route} destination={destination} />)}
-      {!route.destinations.length && <p className="flex items-center gap-2 text-danger"><TriangleAlert size={18} aria-hidden="true" className="shrink-0" />Route này chưa có backend nào được nạp.</p>}
+      {!route.destinations.length && <p className="flex items-center gap-2 text-danger"><TriangleAlert size={18} aria-hidden="true" className="shrink-0" />{t("No backend is loaded for this route.", "Route này chưa có backend nào được nạp.")}</p>}
     </Card>
   )
 }
@@ -58,13 +59,13 @@ export default function RoutesTab({ backend = false }) {
   return (
     <div className="grid gap-4">
       <div className="flex items-center justify-between gap-4 max-lg:grid max-lg:grid-cols-1 max-lg:gap-3">
-        <p className="text-muted-foreground">{backend ? "Mỗi backend và các route đang chuyển tiếp đến đó." : "Các route Gateway đang nạp. Group hoặc endpoint đang tắt không có ở đây."}</p>
-        <Button variant="outline" icon={RefreshCw} onClick={refresh}>Làm mới</Button>
+        <p className="text-muted-foreground">{backend ? t("Each backend and the routes that forward to it.", "Mỗi backend và các route đang chuyển tiếp đến đó.") : t("Routes Gateway has loaded. Groups and endpoints that are off are not shown.", "Các route Gateway đang nạp. Group hoặc endpoint đang tắt không có ở đây.")}</p>
+        <Button variant="outline" icon={RefreshCw} onClick={refresh}>{t("Refresh", "Làm mới")}</Button>
       </div>
       {error && data && <StaleNotice onRetry={refresh} />}
-      {!data && loading && <Loading label="Đang tải route…" />}
-      {!data && !loading && <LoadError title="Không tải được danh sách route" onRetry={refresh} />}
-      {data && !routes.length && <Empty icon={Split} title="Chưa có route nào đang chạy" description="Bật group và endpoint để route xuất hiện ở đây." />}
+      {!data && loading && <Loading label={t("Loading routes…", "Đang tải route…")} />}
+      {!data && !loading && <LoadError title={t("Could not load routes", "Không tải được danh sách route")} onRetry={refresh} />}
+      {data && !routes.length && <Empty icon={Split} title={t("No routes are running", "Chưa có route nào đang chạy")} description={t("Turn on a group and an endpoint for a route to appear here.", "Bật group và endpoint để route xuất hiện ở đây.")} />}
       {!backend && routes.length > 0 && <ul className="grid gap-4">{routes.map(route => <RouteCard key={route.routeId} route={route} endpoint={endpoints?.find(endpoint => `route-${endpoint.id}` === route.routeId)} />)}</ul>}
       {backend && targets.map(address => (
         <Card key={address} className="grid gap-3 p-5 max-lg:p-4">

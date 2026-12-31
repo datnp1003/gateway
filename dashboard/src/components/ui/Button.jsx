@@ -1,11 +1,13 @@
 import { LoaderCircle } from "lucide-react"
 import { cn } from "../../lib/utils"
+import { t } from "../../lib/i18n.js"
 
 const VARIANTS = {
   primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
   danger: "bg-destructive text-white hover:bg-destructive-hover",
   outline: "border border-field bg-card text-foreground hover:bg-secondary",
-  // "Xóa" next to "Sửa": red words, neutral border, so red fill stays for the final step.
+  ghost: "text-foreground hover:bg-secondary",
+  // "Delete" next to "Edit": red words, neutral border, so red fill stays for the final step.
   outlineDanger: "border border-field bg-card text-danger hover:bg-danger-bg",
 }
 
@@ -19,7 +21,7 @@ const SIZES = {
  * While `busy` the button keeps keyboard focus (aria-disabled instead of disabled,
  * which would drop focus to the page) but ignores clicks and submits.
  */
-export function Button({ variant = "primary", size = "md", busy = false, busyLabel = "Đang lưu…", icon: Icon, className, type = "button", onClick, children, ...props }) {
+export function Button({ variant = "primary", size = "md", busy = false, busyLabel = t("Saving…", "Đang lưu…"), icon: Icon, className, type = "button", onClick, children, ...props }) {
   return (
     <button
       type={type}

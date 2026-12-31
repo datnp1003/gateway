@@ -9,13 +9,13 @@ import { buildFullPayload } from "./endpointPayload.js"
 // ── Label by number of open / total APIs ──
 const rules = (open, locked) => [...Array(open).fill({ isEnabled: true }), ...Array(locked).fill({ isEnabled: false })]
 const label = (restrictToApiRules, apiRules) => accessSummary({ restrictToApiRules, apiRules }).label
-assert.equal(label(false, []), "Đang mở tất cả API")
-assert.equal(label(false, rules(1, 3)), "Đang mở tất cả API")
-assert.equal(label(undefined, undefined), "Đang mở tất cả API")
-assert.equal(label(true, rules(6, 2)), "Đang khóa: chỉ mở 6 trong 8 API")
-assert.equal(label(true, rules(1, 0)), "Đang khóa: chỉ mở 1 trong 1 API")
-assert.equal(label(true, rules(0, 3)), "Đang khóa: chưa mở API nào trong 3 API")
-assert.equal(label(true, []), "Đang khóa: chưa mở API nào")
+assert.equal(label(false, []), "All APIs open")
+assert.equal(label(false, rules(1, 3)), "All APIs open")
+assert.equal(label(undefined, undefined), "All APIs open")
+assert.equal(label(true, rules(6, 2)), "Locked: 6 of 8 APIs open")
+assert.equal(label(true, rules(1, 0)), "Locked: 1 of 1 APIs open")
+assert.equal(label(true, rules(0, 3)), "Locked: 0 of 3 APIs open")
+assert.equal(label(true, []), "Locked: no APIs open")
 assert.equal(accessSummary({ restrictToApiRules: true, apiRules: rules(0, 3) }).state, "blocked")
 
 // ── Method ──
@@ -33,7 +33,7 @@ assert.match(validatePath("/v1/😀"), /😀/)
 // ── Header names ──
 for (const value of ["", "X-Forwarded-For", "X-Real-IP, Forwarded\nX_Trace\r\n", ",,\n"]) assert.equal(validateHeaderNames(value), "", value)
 for (const name of ["Host", "content-length", "Transfer-Encoding", "Connection", "Upgrade", "Content-Type", "traceparent", "Baggage"])
-  assert.match(validateHeaderNames(`X-Ok, ${name}`), new RegExp(`^Không xóa được header ${name}:`))
+  assert.match(validateHeaderNames(`X-Ok, ${name}`), new RegExp(`^Cannot remove header ${name}:`))
 for (const value of ["X Bad", "X:Bad", "X-é", "a".repeat(4001)]) assert.notEqual(validateHeaderNames(value), "", value.slice(0, 10))
 
 // ── The Enabled switch must not echo the lock back from possibly stale data ──
@@ -48,7 +48,7 @@ assert.ok(!/restrictToApiRules|strippedRequestHeaders/.test(payloadSrc.replace(/
 const tab = readFileSync(new URL("../components/EndpointsTab.jsx", import.meta.url), "utf8")
 assert.ok(tab.includes("buildFullPayload(endpoint, { isEnabled: !endpoint.isEnabled })"), "Enabled switch must use buildFullPayload")
 
-// ── API calls send only the edited fields and turn API errors into Vietnamese ──
+// ── API calls send only the edited fields and turn API errors into readable text ──
 globalThis.sessionStorage = { getItem: () => null, removeItem() {} }
 let call
 let reply = () => new Response("{}", { status: 200 })
@@ -61,15 +61,15 @@ await updateRule("e1", "r1", { isEnabled: false }); assert.deepEqual(call, ["PUT
 reply = () => new Response(null, { status: 204 })
 assert.equal(await deleteRule("e1", "r1"), null); assert.deepEqual(call, ["DELETE", `${base}/api-rules/r1`, undefined])
 reply = () => new Response('{"error":"A rule with the same method and path already exists for this endpoint."}', { status: 409 })
-await assert.rejects(createRule("e1", { method: "GET", path: "/a" }), { message: "API này đã có trong danh sách.", status: 409 })
+await assert.rejects(createRule("e1", { method: "GET", path: "/a" }), { message: "This API is already in the list.", status: 409 })
 reply = () => new Response("", { status: 404 })
-await assert.rejects(deleteRule("e1", "r1"), { message: "Mục này không còn tồn tại. Có thể nó vừa bị xóa ở nơi khác.", status: 404 })
+await assert.rejects(deleteRule("e1", "r1"), { message: "This item no longer exists. It may have just been deleted elsewhere.", status: 404 })
 // A server message or a proxy page never reaches the screen as is.
 for (const body of ['{"error":"Npgsql: connection refused"}', "<html>502 Bad Gateway</html>"]) {
   reply = () => new Response(body, { status: 502 })
-  await assert.rejects(createRule("e1", { method: "GET", path: "/a" }), { message: "Không lưu được thay đổi. Thử lại sau ít phút." })
+  await assert.rejects(createRule("e1", { method: "GET", path: "/a" }), { message: "Could not save the change. Try again in a few minutes." })
 }
 globalThis.fetch = async () => { throw new TypeError("Failed to fetch") }
-await assert.rejects(setRestricted("e1", true), { message: "Không lưu được thay đổi. Thử lại sau ít phút." })
+await assert.rejects(setRestricted("e1", true), { message: "Could not save the change. Try again in a few minutes." })
 
 console.log("PASS: API access labels, validation, minimal payloads and API errors")

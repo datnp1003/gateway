@@ -40,7 +40,7 @@ try {
   assert.match(markup, />15 count</)
 
   // Accessible label.
-  assert.match(markup, /aria-label="Traffic — Today \(UTC\): 2 mốc thời gian, theo giờ của trình duyệt"/)
+  assert.match(markup, /aria-label="Traffic — Today \(UTC\): 2 time points, in the browser(&#x27;|')s time zone"/)
 
   // Partial data: uniqueClients missing on some points doesn't crash.
   const partialSamples = [
