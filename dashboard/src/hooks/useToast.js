@@ -2,7 +2,8 @@
 
 import * as React from "react"
 
-const TOAST_LIMIT = 5
+// One at a time: a stack covers the buttons at the bottom of the page.
+const TOAST_LIMIT = 1
 const TOAST_REMOVE_DELAY = 4000
 
 let count = 0

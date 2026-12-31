@@ -1,56 +1,63 @@
 import assert from "node:assert/strict"
-import { createServer } from "vite"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { withFetchedData } from "./testServer.js"
 
-const server = await createServer({ server: { middlewareMode: true }, appType: "custom" })
-try {
-  const { default: OverviewTab } = await server.ssrLoadModule("/src/components/OverviewTab.jsx")
-  const markup = renderToStaticMarkup(React.createElement(OverviewTab, { onOpenLogs: () => {} }))
-  // Real API-backed information architecture: four metric cards + four sections.
-  assert.match(markup, /Unique IPs Today/)
-  assert.match(markup, /Total Today/)
-  assert.match(markup, /Error Rate/)
-  assert.match(markup, /Avg Latency/)
-  assert.match(markup, /Recent Endpoints — Last 5 min/)
-  // Endpoint Groups now occupies the panel beside Traffic; title is exactly "Endpoint Groups" (no "Recent minute").
-  assert.match(markup, /<[^>]*>Endpoint Groups<\/[^>]*>/)
-  assert.doesNotMatch(markup, /Endpoint Groups — Recent minute/)
-  // Error Breakdown is removed from the UI position and not duplicated anywhere.
-  assert.doesNotMatch(markup, /Error breakdown/i)
-  assert.doesNotMatch(markup, /Network failures \(no HTTP status\)/)
-  // Exactly one Endpoint Groups panel (no silent duplication).
-  assert.equal(markup.match(/>Endpoint Groups</g)?.length, 1)
-  // Traffic uses browser-local calendar boundaries and labels.
-  assert.ok(markup.includes(`Traffic — Today (${Intl.DateTimeFormat().resolvedOptions().timeZone})`))
-  assert.match(markup, /times shown in the browser time zone/)
-  assert.match(markup, /<text[^>]*>06:00<\/text>/)
-  assert.match(markup, /<text[^>]*>12:00<\/text>/)
-  assert.match(markup, /<text[^>]*>18:00<\/text>/)
-  assert.doesNotMatch(markup, /UTC windows/)
-  // Data-driven, not demo/static: with no fetched data the cards show em-dash placeholders and the loading status,
-  // never fabricated sample figures or mock content.
-  assert.match(markup, /Loading operations overview…/)
-  assert.match(markup, /metric-card__value">—</)
-  assert.doesNotMatch(markup, /Demo|Sample data|Mock|Lorem|example\.com|\bfoo\b|123,456/)
-  assert.doesNotMatch(markup, /Destination|p95/)
-  assert.doesNotMatch(markup, /Prior equivalent window|Exact UTC window|Persisted attempts per server bucket|Average and PostgreSQL p95/)
-  const { default: MetricsChart } = await server.ssrLoadModule("/src/components/MetricsChart.jsx")
-  const chart = renderToStaticMarkup(React.createElement(MetricsChart, { title: "Latency", samples: [{ from: "2026-01-01T00:00:00Z", seconds: 0.077 }], series: [["seconds", "p95", "blue"]], unit: "s" }))
-  assert.match(chart, /p95 0\.077 s/)
-  assert.match(chart, /0\.077 s/)
-  assert.doesNotMatch(chart, / ms/)
-  // Unique IPs Today card: uses Network icon, shows today's uniqueClients, subtitle shows yesterday's absolute count.
-  assert.match(markup, /Unique IPs Today/)
-  assert.doesNotMatch(markup, /Requests \/ min/)
-  // Unique IPs card has a title tooltip about recorded-IP-only counting.
-  assert.match(markup, /Only events with a recorded client IP are counted/)
-  // Traffic chart legend uses per-series units: Requests (req), Unique IPs (IPs).
-  assert.match(markup, /Requests \(req\)/)
-  assert.match(markup, /Unique IPs \(IPs\)/)
-  // Unique IPs must never appear with unit "req".
-  assert.doesNotMatch(markup, /Unique IPs \(req\)/)
-  console.log("PASS: 30/30 overviewTab assertions — Unique IPs Today replaces Requests/min, tooltip, per-series units, Endpoint Groups relocated beside Traffic, no Error Breakdown / no duplicate, Traffic calendar-day domain, no demo/static content, seconds chart precision")
-} finally {
-  await server.close()
+const overview = {
+  windows: { traffic: { from: "2026-01-01T00:00:00Z", to: "2026-01-02T00:00:00Z" }, groupsHourly: { from: "2026-01-01T09:00:00Z", to: "2026-01-01T10:00:00Z" } },
+  requests: {
+    today: { uniqueClients: 128, attempts: 18420 }, yesterday: { uniqueClients: 141, attempts: 21905 },
+    currentMinute: { attempts: 80, failedRequests: 1, averageLatencyMs: 342 }, previousMinute: { attempts: 200, failedRequests: 2 },
+  },
+  traffic: [{ from: "2026-01-01T08:00:00Z", attempts: 90, uniqueClients: 12 }, { from: "2026-01-01T09:00:00Z", attempts: 120, uniqueClients: 14 }],
+  groups: [
+    { groupId: "g1", groupName: "AI", observedEndpoints: 3, requestsPerMinute: 42, measuredSuccessPercent: 99.1, hourly: [{ from: "2026-01-01T09:10:00Z", attempts: 4 }] },
+    { groupId: "g2", groupName: "Quiet", observedEndpoints: 1, requestsPerMinute: 1 / 60, measuredSuccessPercent: null, hourly: [] },
+  ],
+  recentEndpoints: [
+    { endpointId: "e1", method: "POST", path: "/ai/v1/chat", latestOutcome: "upstream_response", latestResponseStatus: 200, averageLatencyMs: 812, attempts: 96 },
+    { endpointId: "e2", method: "GET", path: "/pay/status", latestOutcome: "network_failure", latestResponseStatus: null, averageLatencyMs: null, attempts: 3 },
+  ],
 }
+let data
+await withFetchedData(() => data, async load => {
+  const { default: OverviewTab } = await load("/src/components/OverviewTab.jsx")
+  const render = value => { data = value; return renderToStaticMarkup(React.createElement(OverviewTab, { onOpenLogs() {} })) }
+  const metrics = markup => [...markup.matchAll(/<p data-metric[^>]*>([^<]*)</g)].map(match => match[1])
+
+  // Nothing fetched yet: a loading status and no figures at all.
+  const loading = render(undefined)
+  assert.match(loading, /role="status"/)
+  assert.match(loading, /Đang tải số liệu…/)
+  assert.deepEqual(metrics(loading), [])
+
+  const markup = render(overview)
+  assert.deepEqual(metrics(markup), ["128", "18.420", "1,25%", "0,342 s"])
+  for (const text of ["IP khác nhau hôm nay", "Tổng lượt gọi hôm nay", "Tỷ lệ lỗi", "Độ trễ trung bình", "Hôm qua: 141", "Hôm qua: 21.905"]) assert.ok(markup.includes(text), text)
+  // 1/80 now against 2/200 before = +0.25 points.
+  assert.match(markup, /Tăng<\/span> 0,25 điểm/)
+  // Unknown IPs are left out of the count, and the card says so.
+  assert.match(markup, /Chỉ tính các lượt gọi có ghi nhận IP/)
+
+  // One panel each; the chart covers the whole local day.
+  for (const title of ["Lưu lượng hôm nay", "Groups trong 1 giờ qua", "Endpoint được gọi trong 5 phút qua"]) assert.equal(markup.split(`>${title}</h2>`).length - 1, 1, title)
+  assert.equal(markup.match(/<polyline fill/g).length, 2)
+  assert.ok(markup.includes(Intl.DateTimeFormat().resolvedOptions().timeZone))
+
+  assert.match(markup, /42 lượt\/phút/)
+  assert.match(markup, /99,10% thành công/)
+  // A quiet group is not rounded down to zero, and has no invented success rate.
+  assert.match(markup, /0,02 lượt\/phút/)
+  assert.match(markup, /Chưa có số liệu/)
+  assert.match(markup, /HTTP 200/)
+  assert.match(markup, /0,812 s/)
+  assert.match(markup, /Lỗi mạng/)
+
+  // Missing numbers are dashes, an empty system says so.
+  const empty = render({ windows: overview.windows, requests: {}, traffic: [], groups: [], recentEndpoints: [] })
+  assert.deepEqual(metrics(empty), ["—", "—", "—", "—"])
+  assert.match(empty, /Chưa có group nào được gọi trong 1 giờ qua/)
+  assert.match(empty, /Chưa có endpoint nào được gọi trong 5 phút qua/)
+  assert.doesNotMatch(empty, /<polyline|<circle cx="\d+(\.\d+)?" cy="\d+(\.\d+)?" r="2.5"/)
+})
+console.log("PASS: overview loading, figures from the API, trend, groups, recent endpoints, empty state")

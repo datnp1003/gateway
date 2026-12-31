@@ -24,24 +24,23 @@ try {
   assert.equal(markup.match(/<polyline /g)?.length, 2, "two polylines for two series")
 
   // Both series render circles with tooltips — per-series units.
-  assert.match(markup, /Requests 10\.00 req/)
-  assert.match(markup, /Unique IPs 5\.00 IPs/)
-  assert.match(markup, /Requests 15\.00 req/)
-  assert.match(markup, /Unique IPs 8\.00 IPs/)
+  assert.match(markup, /Requests: 10 req/)
+  assert.match(markup, /Unique IPs: 5 IPs/)
+  assert.match(markup, /Requests: 15 req/)
+  assert.match(markup, /Unique IPs: 8 IPs/)
 
-  // Legend shows per-series units.
-  assert.match(markup, /Requests \(req\)/)
-  assert.match(markup, /Unique IPs \(IPs\)/)
+  // Legend names both series.
+  assert.match(markup, /<li[^>]*>.*Requests<\/li>/)
+  assert.match(markup, /<li[^>]*>.*Unique IPs<\/li>/)
 
   // Unique IPs must NOT be labeled with req.
-  assert.doesNotMatch(markup, /Unique IPs \(req\)/)
-  assert.doesNotMatch(markup, /Unique IPs \d+\.\d+ req/)
+  assert.doesNotMatch(markup, /Unique IPs: \d+ req/)
 
-  // Axis y-label still uses req unit.
-  assert.match(markup, /req/)
+  // The axis is shared, so it carries the shared unit.
+  assert.match(markup, />15 count</)
 
-  // Accessible aria-label uses shared axis unit.
-  assert.match(markup, /aria-label="Traffic — Today \(UTC\): 2 persisted time buckets, count; times shown in the browser time zone"/)
+  // Accessible label.
+  assert.match(markup, /aria-label="Traffic — Today \(UTC\): 2 mốc thời gian, theo giờ của trình duyệt"/)
 
   // Partial data: uniqueClients missing on some points doesn't crash.
   const partialSamples = [
@@ -49,8 +48,8 @@ try {
     { from: "2026-09-11T11:00:00Z", attempts: 15 },
   ]
   const partialMarkup = render(partialSamples)
-  assert.match(partialMarkup, /Requests 10\.00 req/)
-  assert.match(partialMarkup, /Unique IPs 5\.00 IPs/)
+  assert.match(partialMarkup, /Requests: 10 req/)
+  assert.match(partialMarkup, /Unique IPs: 5 IPs/)
   // The second point's uniqueClients is undefined → only 3 circles for the non-NaN values.
   assert.equal(partialMarkup.match(/<circle /g)?.length, 3, "missing uniqueClients renders 3 circles (2 attempts + 1 uniqueClients)")
 
@@ -58,7 +57,7 @@ try {
   assert.match(markup, /stroke="#2563eb"/)
   assert.match(markup, /stroke="#16a34a"/)
 
-  console.log("PASS: 14/14 trafficTwoSeries assertions — two polylines, two legend entries, per-series tooltips, no Unique IPs req, partial data, distinct colors, accessible label")
+  console.log("PASS: trafficTwoSeries assertions — two polylines, two legend entries, per-series tooltips, no Unique IPs req, partial data, distinct colors, accessible label")
 } finally {
   await server.close()
 }

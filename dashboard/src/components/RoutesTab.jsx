@@ -1,7 +1,9 @@
-import { ArrowRight, ExternalLink, RefreshCw, Server } from "lucide-react"
-import { useFetchWithRefetch } from "../hooks/useFetch"
+import { ArrowDown, ArrowRight, RefreshCw, Server, Split, TriangleAlert } from "lucide-react"
 import { Button } from "./ui/Button"
-import { Card, CardContent } from "./ui/Card"
+import { AccessChip, Chip } from "./ui/Chip"
+import { Card, Empty, LoadError, Loading, StaleNotice } from "./ui/States"
+import { useFetchWithRefetch } from "../hooks/useFetch"
+import { accessSummary } from "../lib/apiAccess"
 
 function forwardedPath(route) {
   const prefix = route.removePrefix
@@ -10,26 +12,66 @@ function forwardedPath(route) {
   return matches ? path.slice(prefix.length) || "/" : path
 }
 
+function AddressBox({ label, children }) {
+  return <div className="min-w-0 rounded-control bg-background p-3"><p className="text-note text-muted-foreground">{label}</p><code className="text-label [overflow-wrap:anywhere]">{children}</code></div>
+}
+
 function Mapping({ route, destination }) {
-  const publicUrl = `${window.location.origin}${route.path}`
-  const upstreamUrl = `${destination.replace(/\/+$/, "")}${forwardedPath(route)}`
-  return <div className="mapping-flow"><div><span>Public request</span><code>{publicUrl}</code></div><ArrowRight aria-hidden="true" /><div><span>Forwarded to</span><code>{upstreamUrl}</code></div></div>
+  return (
+    <div className="grid items-center gap-3 max-lg:gap-1.5 lg:grid-cols-[1fr_auto_1fr]">
+      <AddressBox label="Địa chỉ công khai">{window.location.origin}{route.path}</AddressBox>
+      <ArrowRight size={18} aria-hidden="true" className="text-muted-foreground max-lg:hidden" />
+      <ArrowDown size={18} aria-hidden="true" className="justify-self-center text-muted-foreground lg:hidden" />
+      <AddressBox label="Chuyển đến">{destination.replace(/\/+$/, "")}{forwardedPath(route)}</AddressBox>
+    </div>
+  )
+}
+
+function RouteCard({ route, endpoint }) {
+  const summary = endpoint && accessSummary(endpoint)
+  if (summary) summary.label = summary.state === "open" ? "Mở tất cả API" : summary.open ? `Khóa: mở ${summary.open} trong ${summary.total} API` : "Khóa: chưa mở API nào"
+  return (
+    <Card as="li" className="grid gap-4 p-5 max-lg:p-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex w-full items-center justify-between gap-2.5 lg:contents">
+          <h2 className="text-heading font-semibold [overflow-wrap:anywhere]">{route.name}</h2>
+          <Chip className="text-foreground">{route.group || "Không rõ group"}</Chip>
+        </div>
+        {summary && <AccessChip summary={summary} />}
+        <span className="text-label text-muted-foreground lg:ml-auto">{route.destinations.length} backend</span>
+      </div>
+      {route.destinations.map(destination => <Mapping key={destination} route={route} destination={destination} />)}
+      {!route.destinations.length && <p className="flex items-center gap-2 text-danger"><TriangleAlert size={18} aria-hidden="true" className="shrink-0" />Route này chưa có backend nào được nạp.</p>}
+    </Card>
+  )
 }
 
 export default function RoutesTab({ backend = false }) {
   const { data, error, loading, refetch } = useFetchWithRefetch("/api/management/route-mappings", 10000)
+  // Route mappings do not carry the lock state; it is joined from the endpoints. The
+  // chip is simply left out if that second request fails.
+  const { data: endpoints, refetch: refetchEndpoints } = useFetchWithRefetch(backend ? null : "/api/management/endpoints", 10000)
+  const refresh = () => { refetch(); refetchEndpoints() }
   const routes = data ?? []
   const targets = [...new Set(routes.flatMap(route => route.destinations))]
-  const sections = backend ? targets.map(address => ({ address, routes: routes.filter(route => route.destinations.includes(address)) })) : null
-  const heading = backend ? "Backend targets" : "Active routes"
-  const subtitle = backend ? "Each target lists the public routes currently forwarding to it." : "Routes loaded by the proxy. Disabled groups and endpoints are not included."
-  return <div className="space-y-4">
-    <div className="dashboard-toolbar"><div><p className="eyebrow">Current proxy configuration</p><p className="text-sm text-muted-foreground">{subtitle}</p></div><Button variant="outline" onClick={refetch}><RefreshCw aria-hidden="true" /> Refresh</Button></div>
 
-    {error && <p role="alert" className="route-preview text-destructive">Could not refresh route mappings. Displayed configuration may be outdated.</p>}
-    {loading && <p role="status">Loading {heading.toLowerCase()}…</p>}
-    {!loading && !routes.length && <div className="empty-state"><ExternalLink aria-hidden="true" /><strong>No active routes</strong><span>Add an endpoint and enable its group and endpoint to make a public route available.</span></div>}
-    {!backend && routes.map(route => <Card key={route.routeId} className="mapping-card"><CardContent className="p-5"><div className="mapping-card__header"><div><p className="eyebrow">{route.group || "Ungrouped service"}</p><h2>{route.name}</h2></div><span className="route-chip">{route.destinations.length} target{route.destinations.length === 1 ? "" : "s"}</span></div>{route.destinations.map(destination => <Mapping key={destination} route={route} destination={destination} />)}{!route.destinations.length && <p className="text-sm text-destructive">No destination is loaded for this route.</p>}</CardContent></Card>)}
-    {backend && sections?.map(({ address, routes: targetRoutes }) => <Card key={address} className="target-card"><CardContent className="p-5"><div className="target-card__header"><Server aria-hidden="true" /><div><p className="eyebrow">Backend target</p><code>{address}</code></div><span className="route-chip">{targetRoutes.length} route{targetRoutes.length === 1 ? "" : "s"}</span></div><div className="target-routes">{targetRoutes.map(route => <div key={route.routeId}><strong>{route.group ? `${route.group} · ` : ""}{route.name}</strong><code>{window.location.origin}{route.path}</code></div>)}</div></CardContent></Card>)}
-  </div>
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-center justify-between gap-4 max-lg:grid max-lg:grid-cols-1 max-lg:gap-3">
+        <p className="text-muted-foreground">{backend ? "Mỗi backend và các route đang chuyển tiếp đến đó." : "Các route Gateway đang nạp. Group hoặc endpoint đang tắt không có ở đây."}</p>
+        <Button variant="outline" icon={RefreshCw} onClick={refresh}>Làm mới</Button>
+      </div>
+      {error && data && <StaleNotice onRetry={refresh} />}
+      {!data && loading && <Loading label="Đang tải route…" />}
+      {!data && !loading && <LoadError title="Không tải được danh sách route" onRetry={refresh} />}
+      {data && !routes.length && <Empty icon={Split} title="Chưa có route nào đang chạy" description="Bật group và endpoint để route xuất hiện ở đây." />}
+      {!backend && routes.length > 0 && <ul className="grid gap-4">{routes.map(route => <RouteCard key={route.routeId} route={route} endpoint={endpoints?.find(endpoint => `route-${endpoint.id}` === route.routeId)} />)}</ul>}
+      {backend && targets.map(address => (
+        <Card key={address} className="grid gap-3 p-5 max-lg:p-4">
+          <h2 className="flex items-center gap-2"><Server size={18} aria-hidden="true" className="shrink-0 text-muted-foreground" /><code className="text-label [overflow-wrap:anywhere]">{address}</code></h2>
+          <ul className="grid gap-2">{routes.filter(route => route.destinations.includes(address)).map(route => <li key={route.routeId} className="text-label">{route.group ? `${route.group} · ` : ""}{route.name} <code className="text-muted-foreground [overflow-wrap:anywhere]">{window.location.origin}{route.path}</code></li>)}</ul>
+        </Card>
+      ))}
+    </div>
+  )
 }

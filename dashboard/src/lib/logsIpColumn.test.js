@@ -1,32 +1,29 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
-import { dirname, join } from "node:path"
+import React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { withFetchedData } from "./testServer.js"
 
-const dir = dirname(fileURLToPath(import.meta.url))
-const logsSrc = readFileSync(join(dir, "..", "components", "LogsTab.jsx"), "utf8")
+const event = { id: 1, occurredAt: "2026-01-01T00:00:00Z", method: "GET", requestPath: "/ai/v1/models", endpoint: { name: "Models" }, group: { name: "AI" },
+  outcome: "upstream_response", clientIp: "192.0.2.7", responseStatus: 200, durationMs: 812.4 }
+const items = [event, { ...event, id: 2, outcome: "network_failure", clientIp: null, responseStatus: null, durationMs: null }]
 
-// Client IP column header present in table
-assert.ok(logsSrc.includes(">Client IP<"), "LogsTab must contain a 'Client IP' table header")
+await withFetchedData(url => url.includes("/events") ? { items, hasNext: false, nextCursor: null } : [], async load => {
+  const { default: LogsTab } = await load("/src/components/LogsTab.jsx")
+  const markup = renderToStaticMarkup(React.createElement(LogsTab))
 
-// clientIp rendered with em-dash fallback for missing values
-assert.ok(logsSrc.includes('event.clientIp ?? "—"'), "LogsTab must render clientIp with em-dash fallback when absent")
+  // All columns are kept, with the client IP between the outcome and the HTTP status.
+  const headers = [...markup.matchAll(/<th [^>]*>([^<]*)<\/th>/g)].map(match => match[1])
+  assert.deepEqual(headers, ["Thời gian", "Đường dẫn", "Endpoint", "Kết quả", "IP gọi đến", "Mã HTTP", "Độ trễ"])
 
-// colSpan updated from 6 to 7 for the empty-state row
-assert.ok(logsSrc.includes("colSpan={7}"), "LogsTab empty-state row colSpan must be 7 (was 6)")
-
-// Existing columns preserved: Date/time, Inbound path, Endpoint/group, Outcome, HTTP status, Duration
-assert.ok(logsSrc.includes(">Date / time (local)<"), "Date/time column must be preserved")
-assert.ok(logsSrc.includes(">Inbound path<"), "Inbound path column must be preserved")
-assert.ok(logsSrc.includes(">Endpoint / group<"), "Endpoint/group column must be preserved")
-assert.ok(logsSrc.includes(">Outcome<"), "Outcome column must be preserved")
-assert.ok(logsSrc.includes(">HTTP status<"), "HTTP status column must be preserved")
-assert.ok(logsSrc.includes(">Duration<"), "Duration column must be preserved")
-
-// IP appears after Outcome, before HTTP status (column ordering)
-const outcomePos = logsSrc.indexOf(">Outcome<")
-const ipPos = logsSrc.indexOf(">Client IP<")
-const statusPos = logsSrc.indexOf(">HTTP status<")
-assert.ok(outcomePos < ipPos && ipPos < statusPos, "Client IP column must appear between Outcome and HTTP status")
-
-console.log("PASS: 10/10 logsIpColumn assertions — Client IP column added, em-dash fallback, colSpan=7, all existing columns and ordering preserved")
+  const rows = [...markup.matchAll(/<tr class[^>]*>(.*?)<\/tr>/g)].map(match => [...match[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(cell => cell[1].replace(/<[^>]*>/g, "")))
+  assert.equal(rows.length, 2)
+  for (const row of rows) assert.equal(row.length, 7)
+  assert.deepEqual(rows[0].slice(3), ["Backend đã trả lời", "192.0.2.7", "200", "812,4 ms"])
+  // Missing values read as a dash, never as 0 or "null".
+  assert.deepEqual(rows[1].slice(3), ["Lỗi mạng", "—", "—", "—"])
+})
+await withFetchedData(url => url.includes("/events") ? { items: [], hasNext: false, nextCursor: null } : [], async load => {
+  const { default: LogsTab } = await load("/src/components/LogsTab.jsx")
+  assert.match(renderToStaticMarkup(React.createElement(LogsTab)), /Không có lượt gọi nào trong khoảng này/)
+})
+console.log("PASS: logs columns, client IP position, dashes for missing values, empty state")

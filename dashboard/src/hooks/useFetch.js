@@ -92,5 +92,5 @@ export function useFetchWithRefetch(url, interval = 0) {
     return () => { cancelled = true; if (timer) clearInterval(timer) }
   }, [url, interval, tick])
 
-  return { data, loading, error, refetch }
+  return { data, loading, error, refetch, setData }
 }

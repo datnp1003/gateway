@@ -1,24 +1,87 @@
 import { useEffect, useMemo, useState } from "react"
-import { useFetchWithRefetch } from "../hooks/useFetch"
-import { Card, CardContent } from "./ui/Card"
+import { ListFilter, RefreshCw, SearchX } from "lucide-react"
 import { Button } from "./ui/Button"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/Table"
+import { Chip, MethodBadge } from "./ui/Chip"
+import { Field, Input, Select } from "./ui/Field"
+import { SearchInput } from "./ui/SearchInput"
+import { Card, Empty, LoadError, Loading, StaleNotice } from "./ui/States"
+import { useFetchWithRefetch } from "../hooks/useFetch"
+import useWide from "../hooks/useWide"
+import { formatDateTime, formatMs } from "../lib/format"
+import { OUTCOMES } from "../lib/outcomes"
+import { cn } from "../lib/utils"
 
 const periods = { "1h": 60 * 60 * 1000, "24h": 24 * 60 * 60 * 1000, "7d": 7 * 24 * 60 * 60 * 1000 }
+const periodLabels = { "1h": "1 giờ", "24h": "24 giờ", "7d": "7 ngày" }
 const emptyFilters = { search: "", status: "", outcome: "", failureOnly: false, period: "24h", limit: "25", groupId: "", endpointId: "" }
 const windowFor = period => { const end = new Date(); return { from: new Date(end - periods[period]).toISOString(), to: end.toISOString() } }
 
+function OutcomeChip({ outcome }) {
+  const [label, tone, icon] = OUTCOMES[outcome] ?? [outcome, "neutral"]
+  return <Chip tone={tone} icon={icon}>{label}</Chip>
+}
+
+const columns = ["Thời gian", "Đường dẫn", "Endpoint", "Kết quả", "IP gọi đến", "Mã HTTP", "Độ trễ"]
+
+function EventTable({ items }) {
+  return (
+    <Card className="overflow-x-auto">
+      <table className="w-full border-collapse text-left">
+        <thead className="bg-background text-label text-muted-foreground"><tr>{columns.map((label, index) => <th key={label} scope="col" className={cn("px-4 py-2.5 font-semibold whitespace-nowrap", index > 4 && "text-right")}>{label}</th>)}</tr></thead>
+        <tbody>
+          {items.map(event => (
+            <tr key={event.id} className="border-t hover:bg-background">
+              <td className="px-4 py-3 font-mono text-note whitespace-nowrap">{formatDateTime(event.occurredAt)}</td>
+              <td className="min-w-56 px-4 py-3"><span className="flex items-start gap-2"><MethodBadge method={event.method} /><code className="text-label leading-6 [overflow-wrap:anywhere]">{event.requestPath}</code></span></td>
+              <td className="px-4 py-3">{event.endpoint.name}<span className="block text-note text-muted-foreground">{event.group.name}</span></td>
+              <td className="px-4 py-3 whitespace-nowrap"><OutcomeChip outcome={event.outcome} /></td>
+              <td className="px-4 py-3 font-mono text-note whitespace-nowrap">{event.clientIp ?? "—"}</td>
+              <td className="px-4 py-3 text-right font-mono text-label">{event.responseStatus ?? "—"}</td>
+              <td className="px-4 py-3 text-right font-mono text-label whitespace-nowrap">{formatMs(event.durationMs)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  )
+}
+
+function EventCards({ items }) {
+  return (
+    <ul className="grid gap-3">
+      {items.map(event => (
+        <Card as="li" key={event.id} className="grid gap-2.5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><OutcomeChip outcome={event.outcome} /><span className="rounded-md bg-secondary px-2 py-0.5 font-mono text-note font-medium"><span className="sr-only">Mã HTTP </span>{event.responseStatus ?? "—"}</span></div>
+          <p className="flex items-start gap-2"><MethodBadge method={event.method} /><code className="min-w-0 text-label leading-6 [overflow-wrap:anywhere]">{event.requestPath}</code></p>
+          <p className="text-label text-muted-foreground">{event.endpoint.name} · {event.group.name}</p>
+          <p className="border-t pt-2.5 font-mono text-note text-muted-foreground [overflow-wrap:anywhere]">{formatDateTime(event.occurredAt)} · {event.clientIp ?? "—"} · {formatMs(event.durationMs)}</p>
+        </Card>
+      ))}
+    </ul>
+  )
+}
+
 function EventPage({ query, onNext, onPrevious, canGoBack }) {
   const { data, error, loading, refetch } = useFetchWithRefetch(query)
-  return <div className="space-y-4" aria-busy={loading}>
-    {loading && <p role="status">Loading persisted request events…</p>}
-    {error && <p role="alert" className="route-preview text-destructive">Could not load request events. <Button variant="outline" onClick={refetch}>Retry</Button></p>}
-    {data && <>
-      <div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm">{data.items.length} events in this cursor window</p><div className="flex gap-2"><Button variant="outline" disabled={!canGoBack} onClick={onPrevious}>Back</Button><Button variant="outline" disabled={!data.hasNext} onClick={() => onNext(data.nextCursor)}>Next</Button></div></div>
-      <Card><CardContent className="p-0"><div className="overflow-auto"><Table><TableHeader><TableRow><TableHead>Date / time (local)</TableHead><TableHead>Inbound path</TableHead><TableHead>Endpoint / group</TableHead><TableHead>Outcome</TableHead><TableHead>Client IP</TableHead><TableHead>HTTP status</TableHead><TableHead>Duration</TableHead></TableRow></TableHeader><TableBody>{data.items.map(event => <TableRow key={event.id}><TableCell className="whitespace-nowrap text-xs">{new Date(event.occurredAt).toLocaleString()}</TableCell><TableCell><code className="text-xs">{event.method} {event.requestPath}</code></TableCell><TableCell>{event.endpoint.name}<span className="block text-xs text-muted-foreground">{event.group.name}</span></TableCell><TableCell>{event.outcome}</TableCell><TableCell className="whitespace-nowrap text-xs">{event.clientIp ?? "—"}</TableCell><TableCell>{event.responseStatus ?? "—"}</TableCell><TableCell className="whitespace-nowrap">{event.durationMs == null ? "—" : `${event.durationMs.toFixed(1)} ms`}</TableCell></TableRow>)}{!data.items.length && <TableRow><TableCell colSpan={7}>No persisted events in this window.</TableCell></TableRow>}</TableBody></Table></div></CardContent></Card>
-      <span className="text-xs text-muted-foreground" title={data.consistency} aria-label={data.consistency}>Pagination caveat</span>
-    </>}
-  </div>
+  const wide = useWide(1280)
+  if (!data) return loading ? <Loading label="Đang tải lượt gọi…" /> : <LoadError title="Không tải được danh sách lượt gọi" onRetry={refetch} />
+  const paging = <>
+    <Button variant="outline" size="sm" disabled={!canGoBack} onClick={onPrevious}>Trang trước</Button>
+    <Button variant="outline" size="sm" disabled={!data.hasNext} onClick={() => onNext(data.nextCursor)}>Trang sau</Button>
+  </>
+  return (
+    <div className="grid gap-4" aria-busy={loading}>
+      {error && <StaleNotice onRetry={refetch} />}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p role="status" className="text-label font-semibold">{data.items.length} lượt gọi trong trang này</p>
+        <div className="flex gap-2 max-lg:hidden">{paging}</div>
+      </div>
+      {!data.items.length ? <Empty icon={SearchX} title="Không có lượt gọi nào trong khoảng này" description="Đổi khoảng thời gian hoặc bỏ bớt bộ lọc." />
+        : wide ? <EventTable items={data.items} /> : <EventCards items={data.items} />}
+      {(canGoBack || data.hasNext) && <div className="grid grid-cols-2 gap-3 lg:hidden">{paging}</div>}
+      <p className="text-note text-muted-foreground">Lượt gọi được ghi muộn có thể xuất hiện ở trang sau, không làm lặp lại dòng đã xem.</p>
+    </div>
+  )
 }
 
 export default function LogsTab({ navigation }) {
@@ -27,13 +90,16 @@ export default function LogsTab({ navigation }) {
   const [window, setWindow] = useState(() => windowFor(emptyFilters.period))
   const [cursors, setCursors] = useState([null])
   const [cursorIndex, setCursorIndex] = useState(0)
+  const [expanded, setExpanded] = useState(false)
+  const [statusError, setStatusError] = useState("")
   const configuration = useFetchWithRefetch("/api/management/operations/configuration")
   const endpoints = configuration.data?.flatMap(group => group.endpoints.map(endpoint => ({ ...endpoint, group }))) ?? []
   const reset = next => { setApplied(next); setWindow(windowFor(next.period)); setCursors([null]); setCursorIndex(0) }
 
   useEffect(() => {
     if (!navigation) return
-    const next = { ...emptyFilters, ...navigation }
+    const { nonce: _, ...incoming } = navigation
+    const next = { ...emptyFilters, ...incoming }
     setFilters(next)
     reset(next)
   }, [navigation])
@@ -44,23 +110,41 @@ export default function LogsTab({ navigation }) {
     if (cursors[cursorIndex]) params.set("cursor", cursors[cursorIndex])
     return `/api/management/operations/events?${params}`
   }, [applied, cursorIndex, cursors, window])
-  const field = key => ({ value: filters[key], onChange: event => setFilters(current => ({ ...current, [key]: event.target.value })), className: "border rounded-md bg-card px-3 py-2 text-sm" })
-  const refresh = () => reset(applied)
-  const next = cursor => { if (cursor) { setCursors(current => [...current.slice(0, cursorIndex + 1), cursor]); setCursorIndex(index => index + 1) } }
 
-  return <div className="space-y-4">
-    <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); reset(filters) }}>
-      <label className="grid gap-1 text-xs">Search path / endpoint<input type="search" maxLength={200} placeholder="Inbound path or endpoint…" {...field("search")} /></label>
-      <label className="grid gap-1 text-xs">Time window<select {...field("period")}>{Object.keys(periods).map(period => <option key={period}>{period}</option>)}</select></label>
-      <label className="grid gap-1 text-xs">Group<select {...field("groupId")}><option value="">All groups</option>{configuration.data?.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
-      <label className="grid gap-1 text-xs">Endpoint<select {...field("endpointId")}><option value="">All endpoints</option>{endpoints.map(endpoint => <option key={endpoint.id} value={endpoint.id}>{endpoint.group.name} / {endpoint.name}</option>)}</select></label>
-      <label className="grid gap-1 text-xs">Outcome<select {...field("outcome")}><option value="">All outcomes</option>{["upstream_response", "gateway_rejected", "network_failure", "gateway_failure", "client_disconnected"].map(outcome => <option key={outcome}>{outcome}</option>)}</select></label>
-      <label className="grid gap-1 text-xs">HTTP status<input type="number" min={100} max={599} placeholder="Any" {...field("status")} /></label>
-      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={filters.failureOnly} onChange={event => setFilters(current => ({ ...current, failureOnly: event.target.checked }))} />Failures only</label>
-      <label className="grid gap-1 text-xs">Events / page<select {...field("limit")}>{[25, 50, 100].map(count => <option key={count}>{count}</option>)}</select></label>
-      <Button type="submit">Apply filters</Button><Button type="button" variant="outline" onClick={refresh}>Refresh</Button>
-    </form>
-    <p className="text-xs text-muted-foreground">Inbound paths exclude query strings; known sensitive path values are redacted.</p>
-    <EventPage key={query} query={query} canGoBack={cursorIndex > 0} onPrevious={() => setCursorIndex(index => index - 1)} onNext={next} />
-  </div>
+  const bind = key => ({ value: filters[key], onChange: event => setFilters(current => ({ ...current, [key]: event.target.value })) })
+  const next = cursor => { if (cursor) { setCursors(current => [...current.slice(0, cursorIndex + 1), cursor]); setCursorIndex(index => index + 1) } }
+  const apply = event => {
+    event.preventDefault()
+    const status = filters.status.trim()
+    const problem = status && !/^[1-5]\d\d$/.test(status) ? "Nhập mã từ 100 đến 599." : ""
+    setStatusError(problem)
+    if (!problem) reset({ ...filters, status, search: filters.search.trim() })
+  }
+  // On small screens these stay folded; the count says what is set behind the fold.
+  const extra = ["groupId", "endpointId", "outcome", "status"].filter(key => filters[key]).length
+  const folded = expanded ? "" : "max-lg:hidden"
+
+  return (
+    <div className="grid gap-4">
+      <Card as="form" noValidate onSubmit={apply} className="grid items-start gap-4 p-4 max-lg:gap-3 lg:grid-cols-4">
+        <Field label="Đường dẫn hoặc endpoint">{field => <SearchInput {...field} {...bind("search")} maxLength={200} placeholder="Đường dẫn, tên endpoint" />}</Field>
+        <Field label="Khoảng thời gian">{field => <Select {...field} {...bind("period")}>{Object.entries(periodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>}</Field>
+        <Button variant="outline" icon={ListFilter} aria-expanded={expanded} onClick={() => setExpanded(value => !value)} className="lg:hidden">{expanded ? "Ẩn bớt bộ lọc" : `Thêm bộ lọc${extra ? ` (${extra} đang đặt)` : ""}`}</Button>
+        <Field label="Group" className={folded}>{field => <Select {...field} {...bind("groupId")}><option value="">Tất cả group</option>{configuration.data?.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</Select>}</Field>
+        <Field label="Endpoint" className={folded}>{field => <Select {...field} {...bind("endpointId")}><option value="">Tất cả endpoint</option>{endpoints.map(endpoint => <option key={endpoint.id} value={endpoint.id}>{endpoint.group.name} / {endpoint.name}</option>)}</Select>}</Field>
+        <Field label="Kết quả" className={folded}>{field => <Select {...field} {...bind("outcome")}><option value="">Tất cả kết quả</option>{Object.entries(OUTCOMES).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}</Select>}</Field>
+        <Field label="Mã HTTP" className={folded} error={statusError}>{field => <Input {...field} {...bind("status")} inputMode="numeric" maxLength={3} placeholder="Bất kỳ" />}</Field>
+        <Field label="Số dòng mỗi trang" className={folded}>{field => <Select {...field} {...bind("limit")}>{[25, 50, 100].map(count => <option key={count}>{count}</option>)}</Select>}</Field>
+        <label className="flex min-h-10 items-center gap-2.5 max-lg:min-h-11 lg:mt-6">
+          <input type="checkbox" className="size-4.5 accent-primary" checked={filters.failureOnly} onChange={event => setFilters(current => ({ ...current, failureOnly: event.target.checked }))} />Chỉ lượt gọi lỗi
+        </label>
+        <div className="flex justify-end gap-3 max-lg:grid max-lg:grid-cols-2 lg:col-span-4">
+          <Button variant="outline" icon={RefreshCw} onClick={() => reset(applied)}>Làm mới</Button>
+          <Button type="submit" className="max-lg:px-2">Áp dụng bộ lọc</Button>
+        </div>
+      </Card>
+      <p className="text-note text-muted-foreground">Đường dẫn không kèm query string. Giá trị nhạy cảm đã được che.</p>
+      <EventPage key={query} query={query} canGoBack={cursorIndex > 0} onPrevious={() => setCursorIndex(index => index - 1)} onNext={next} />
+    </div>
+  )
 }

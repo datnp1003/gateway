@@ -9,6 +9,8 @@ import {
 } from "../lib/auth"
 import { onSessionExpired } from "../lib/authEvents"
 
+const LOGIN_FAILED = "Không đăng nhập được. Kiểm tra kết nối mạng rồi thử lại."
+
 /**
  * F1 + F3: Auth state hook — JWT-based, session-scoped, no refresh tokens.
  *
@@ -74,7 +76,7 @@ export default function useAuth() {
     if (authParam === "error") {
       clearAuth()
       window.history.replaceState(null, "", window.location.pathname)
-      setLoggedOut({ loginError: "Sign-in was cancelled or an error occurred. Please try again." })
+      setLoggedOut({ loginError: "Không đăng nhập được. Bạn đã hủy hoặc có lỗi xảy ra, hãy thử lại." })
       setLoading(false)
       return
     }
@@ -93,7 +95,7 @@ export default function useAuth() {
       const code = params.get("code")
       if (!code) {
         clearAuth()
-        setLoggedOut({ loginError: "Missing exchange code in callback URL." })
+        setLoggedOut({ loginError: "Không đăng nhập được. Hãy thử lại từ đầu." })
         setLoading(false)
         return
       }
@@ -105,9 +107,9 @@ export default function useAuth() {
           storeAuth(data)
           setLoggedIn(data)
         })
-        .catch((err) => {
+        .catch(() => {
           clearAuth()
-          setLoggedOut({ loginError: err.message || "Token exchange failed." })
+          setLoggedOut({ loginError: LOGIN_FAILED })
         })
         .finally(() => setLoading(false))
       return
@@ -142,8 +144,8 @@ export default function useAuth() {
     try {
       const url = await getChallengeUrl("/")
       window.location.href = url
-    } catch (err) {
-      setLoginError(err.message || "Could not reach auth service.")
+    } catch {
+      setLoginError(LOGIN_FAILED)
     }
   }, [])
 

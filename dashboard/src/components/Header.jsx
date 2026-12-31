@@ -1,45 +1,23 @@
-import { LogOut } from "lucide-react"
+import { BrandMark } from "./Sidebar"
+import { Button } from "./ui/Button"
 
-/**
- * F5: Header – displays current user and a logout button.
- * onLogout: calls clearAuth() + optional server logout (handled in useAuth),
- *   then shows login screen (no hard page reload needed).
- */
-export default function Header({ title, user, onLogout }) {
-  const handleLogout = async () => {
-    // useAuth's logout handles clearAuth + optional server POST
-    await onLogout?.()
-  }
-
-  const displayName = user?.name || user?.email || null
-  const shortEmail  = user?.email
-    ? user.email.length > 22 ? user.email.slice(0, 20) + "…" : user.email
-    : null
-
+/** `shortTitle` replaces a long title on small screens. */
+export default function Header({ title, shortTitle, user, onLogout }) {
+  const displayName = user?.name || user?.email
   return (
-    <header className="bg-card border-b px-4 md:px-6 py-3 flex items-center justify-between">
-      <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
-      <div className="flex items-center gap-3">
-        {/* User + logout */}
-        {user && (
-          <div className="flex items-center gap-2 border-l border-border pl-3 ml-1">
-            <span className="text-xs text-muted-foreground hidden sm:block" title={user.email}>
-              {displayName ?? shortEmail}
-            </span>
-            <button
-              id="btn-header-logout"
-              onClick={handleLogout}
-              title="Sign out"
-              aria-label="Sign out"
-              className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground
-                         hover:text-foreground hover:bg-secondary transition-colors duration-150"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sign out</span>
-            </button>
-          </div>
-        )}
+    <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b bg-card px-8 max-lg:h-14 max-lg:px-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <BrandMark className="size-8 lg:hidden" />
+        <h1 id="page-title" tabIndex={-1} className="min-w-0 truncate text-title font-semibold">
+          {shortTitle ? <><span className="max-lg:hidden">{title}</span><span className="lg:hidden">{shortTitle}</span></> : title}
+        </h1>
       </div>
+      {user && (
+        <div className="flex shrink-0 items-center gap-4">
+          <span title={user.email} className="max-w-60 truncate text-label font-semibold text-muted-foreground max-lg:hidden">{displayName}</span>
+          <Button id="btn-header-logout" variant="outline" onClick={onLogout} className="text-label font-semibold max-lg:-mr-2 max-lg:border-0 max-lg:px-2 max-lg:text-muted-foreground">Đăng xuất</Button>
+        </div>
+      )}
     </header>
   )
 }

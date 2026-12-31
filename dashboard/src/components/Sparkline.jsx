@@ -1,21 +1,25 @@
+import { formatNumber } from "../lib/format"
+
 // ponytail: compact native-SVG sparkline for the fixed 1h minute-bucket window; no chart dep, no ResizeObserver.
-// `domain` ({start,end} epoch ms) fixes the x-axis to the API's advertised groupsHourly window so bars align to real UTC minutes.
+// `domain` ({start,end} epoch ms) fixes the x-axis to the API's advertised groupsHourly window, so points sit on their real minute.
 // Empty/zero-only series render an honest empty state — no fabricated points. viewBox scales to any panel width.
 const W = 240, H = 36, PAD = 2
-export default function Sparkline({ buckets, domain, label, unit = "req" }) {
+export default function Sparkline({ buckets, domain, label }) {
   const points = (buckets ?? []).filter(bucket => Number.isFinite(Date.parse(bucket.from)) && Number.isFinite(bucket.attempts))
   const max = Math.max(0, ...points.map(bucket => bucket.attempts))
   const observed = points.reduce((sum, bucket) => sum + bucket.attempts, 0)
-  if (!observed) return <p className="group-spark-empty" role="status">No attempts in the last hour.</p>
+  if (!observed) return <p className="text-note text-muted-foreground lg:sr-only">Không có lượt gọi trong 1 giờ qua</p>
   const span = domain.end - domain.start || 1
-  const bw = Math.max(1, (W - PAD * 2) / points.length)
-  const x = ms => PAD + (ms - domain.start) / span * (W - PAD * 2)
-  const h = value => value ? Math.max(1, value / max * (H - PAD * 2)) : 0
-  return <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="group-spark" role="img"
-      aria-label={`${label}: ${observed} ${unit} across ${points.length} one-minute buckets in the last hour (UTC), peak ${max} per minute`}>
-    <title>{`${label}: ${observed} ${unit} last hour, peak ${max}/min`}</title>
-    {points.map((bucket, index) => { const bx = x(Date.parse(bucket.from)); const bh = h(bucket.attempts)
-      return <rect key={index} x={bx} y={H - PAD - bh} width={Math.max(0.5, bw - 0.5)} height={bh} fill="#2563eb">
-        <title>{`${bucket.attempts} ${unit}`}</title></rect> })}
-  </svg>
+  const x = bucket => PAD + (Date.parse(bucket.from) - domain.start) / span * (W - PAD * 2)
+  const y = bucket => H - PAD - bucket.attempts / max * (H - PAD * 2)
+  // A lone minute gets a short flat stroke: a line needs two points to be visible.
+  const line = points.map(bucket => `${x(bucket)},${y(bucket)}`)
+  if (points.length === 1) line.push(`${x(points[0]) + 3},${y(points[0])}`)
+  const summary = `${label}: ${formatNumber(observed)} lượt gọi trong 1 giờ qua, cao nhất ${formatNumber(max)} lượt mỗi phút`
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-8 w-full text-primary" role="img" aria-label={summary}>
+      <title>{summary}</title>
+      <polyline points={line.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
 }
