@@ -50,7 +50,7 @@ function GroupRow({ group, domain, onOpen }) {
       <div className="max-lg:order-last max-lg:col-span-2"><Sparkline buckets={group.hourly} domain={domain} label={group.groupName} /></div>
       <div className="text-right">
         <p className="text-label font-semibold">{formatRate(group.requestsPerMinute)} lượt/phút</p>
-        <p className={cn("text-note max-lg:hidden", success ? "text-success" : "text-muted-foreground")}>{success ?? "Chưa có số liệu"}</p>
+        <p className={cn("text-note max-lg:hidden", !success ? "text-muted-foreground" : group.measuredSuccessPercent < 95 ? "text-danger" : "text-success")}>{success ?? "Chưa có số liệu"}</p>
       </div>
       <p className="order-last col-span-2 text-note text-muted-foreground lg:hidden">{formatNumber(group.observedEndpoints)} endpoint · {success ?? "Chưa có số liệu"}</p>
     </li>
